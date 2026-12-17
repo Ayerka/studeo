@@ -27,6 +27,7 @@ interface StudentSubjectWorkspaceProps {
   onBack: () => void;
   onCreateEntry: (kind: CreateEntryKind) => void;
   onEditSubject: () => void;
+  onArchiveSubject: () => void;
   onOpenEntry: (entry: StudentEntry, cardId?: string) => void;
   onUpdateTaskStatus: (entry: StudentEntry, status: StudentTaskStatus) => void;
   saveEntry: (entry: Partial<StudentEntry>) => Promise<StudentEntry>;
@@ -56,6 +57,7 @@ export function StudentSubjectWorkspace({
   onBack,
   onCreateEntry,
   onEditSubject,
+  onArchiveSubject,
   onOpenEntry,
   onUpdateTaskStatus,
   saveEntry,
@@ -82,7 +84,10 @@ export function StudentSubjectWorkspace({
           <h1 className="mt-2 truncate text-2xl font-semibold">{subject.title}</h1>
           <p className="mt-1 text-sm text-muted-foreground">Kurs, materiały i organizacja nauki w jednym miejscu.</p>
         </div>
-        <Button variant="outline" onClick={onEditSubject} type="button"><Pencil /> Zmień nazwę</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={onEditSubject} type="button"><Pencil /> Zmień nazwę</Button>
+          <Button variant="outline" onClick={onArchiveSubject} type="button">Archiwizuj</Button>
+        </div>
       </header>
 
       <Tabs value={section} onValueChange={(value) => onSectionChange(value as StudentSubjectSection)} orientation="horizontal" className="w-full min-w-0 flex-col gap-5">

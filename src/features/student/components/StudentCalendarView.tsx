@@ -1,10 +1,10 @@
 import React from 'react';
 import { ArrowRight, CalendarDays, Clock3, MapPin, Repeat2 } from 'lucide-react';
-import type { StudentEntry, StudentSubject } from '../../../types';
+import type { StudentEntry, StudentSubject } from '@/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { dateKey } from '../lib/student-model';
+import { addDays, dateKey, isDateKey } from '@/lib/date';
 
 interface StudentCalendarViewProps {
   entries: StudentEntry[];
@@ -12,6 +12,14 @@ interface StudentCalendarViewProps {
   onOpenEntry: (entry: StudentEntry) => void;
   onOpenSubjects: () => void;
 }
+
+interface Occurrence {
+  entry: StudentEntry;
+  date: string;
+}
+
+const PAST_DAYS = 30;
+const FUTURE_DAYS = 180;
 
 const formatDateLabel = (value: string) => new Date(`${value}T00:00:00`).toLocaleDateString('pl-PL', {
   weekday: 'long',
@@ -24,12 +32,36 @@ const formatShortDate = (value: string) => new Date(`${value}T00:00:00`).toLocal
   month: 'short',
 });
 
-const getDateGapInDays = (value: string, from: Date) => {
-  if (!value) return Number.POSITIVE_INFINITY;
-  const target = new Date(`${value}T00:00:00`);
-  const diff = target.getTime() - new Date(from.getFullYear(), from.getMonth(), from.getDate()).getTime();
-  return Math.round(diff / (1000 * 60 * 60 * 24));
-};
+/** Rozwija zajęcia cykliczne na konkretne daty w ograniczonym oknie czasu. */
+export function eventOccurrences(entries: StudentEntry[], today = dateKey()): Occurrence[] {
+  const from = addDays(today, -PAST_DAYS);
+  const to = addDays(today, FUTURE_DAYS);
+  const occurrences: Occurrence[] = [];
+
+  for (const entry of entries) {
+    if (entry.kind !== 'event' || entry.archived) continue;
+    const start = entry.payload.date;
+    if (!start || !isDateKey(start)) continue;
+
+    if (!entry.payload.weekly) {
+      if (start >= from && start <= to) occurrences.push({ entry, date: start });
+      continue;
+    }
+
+    const until = isDateKey(entry.payload.until) && entry.payload.until >= start ? entry.payload.until : to;
+    const end = until < to ? until : to;
+    for (let date = start; date <= end && occurrences.length < 500; date = addDays(date, 7)) {
+      if (date >= from) occurrences.push({ entry, date });
+    }
+  }
+
+  return occurrences.sort(
+    (a, b) =>
+      a.date.localeCompare(b.date) ||
+      (a.entry.payload.start || '').localeCompare(b.entry.payload.start || '') ||
+      a.entry.title.localeCompare(b.entry.title, 'pl'),
+  );
+}
 
 export const StudentCalendarView: React.FC<StudentCalendarViewProps> = ({
   entries,
@@ -37,26 +69,21 @@ export const StudentCalendarView: React.FC<StudentCalendarViewProps> = ({
   onOpenEntry,
   onOpenSubjects,
 }) => {
-  const today = new Date();
-  const todayKey = dateKey(today);
-  const events = entries
-    .filter((entry) => entry.kind === 'event' && !entry.archived)
-    .sort((a, b) => (a.payload.date || '').localeCompare(b.payload.date || '') || (a.payload.start || '').localeCompare(b.payload.start || ''));
+  const todayKey = dateKey();
+  const occurrences = eventOccurrences(entries, todayKey);
 
-  const grouped = new Map<string, StudentEntry[]>();
-  events.forEach((entry) => {
-    const key = entry.payload.date || todayKey;
-    const group = grouped.get(key) || [];
-    group.push(entry);
-    grouped.set(key, group);
+  const grouped = new Map<string, Occurrence[]>();
+  occurrences.forEach((occurrence) => {
+    const group = grouped.get(occurrence.date) || [];
+    group.push(occurrence);
+    grouped.set(occurrence.date, group);
   });
 
   const upcomingGroups = [...grouped.entries()].sort(([a], [b]) => a.localeCompare(b));
-  const todayCount = events.filter((entry) => entry.payload.date === todayKey).length;
-  const nextSevenCount = events.filter((entry) => {
-    const value = entry.payload.date;
-    return value && getDateGapInDays(value, today) >= 0 && getDateGapInDays(value, today) <= 7;
-  }).length;
+  const todayCount = occurrences.filter((occurrence) => occurrence.date === todayKey).length;
+  const nextSevenCount = occurrences.filter(
+    (occurrence) => occurrence.date > todayKey && occurrence.date <= addDays(todayKey, 7),
+  ).length;
   const subjectNames = new Map(subjects.map((subject) => [subject.id, subject.title]));
 
   return (
@@ -74,11 +101,11 @@ export const StudentCalendarView: React.FC<StudentCalendarViewProps> = ({
       <div className="student-view-stats">
         <Card className="gap-2 shadow-none">
           <CardHeader className="pb-0">
-            <CardDescription className="text-xs">Wszystkie wydarzenia</CardDescription>
-            <CardTitle className="text-3xl tabular-nums">{events.length}</CardTitle>
+            <CardDescription className="text-xs">Wszystkie wystąpienia</CardDescription>
+            <CardTitle className="text-3xl tabular-nums">{occurrences.length}</CardTitle>
           </CardHeader>
           <CardContent className="flex items-center gap-2 text-xs text-muted-foreground">
-            <CalendarDays className="size-4 text-primary" /> Planowane w semestrze
+            <CalendarDays className="size-4 text-primary" /> W widocznym okresie
           </CardContent>
         </Card>
 
@@ -110,7 +137,7 @@ export const StudentCalendarView: React.FC<StudentCalendarViewProps> = ({
               <div className="mb-3 flex items-center justify-between gap-3">
                 <div>
                   <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-muted-foreground">
-                    {date === todayKey ? 'Dziś' : 'Termin'}
+                    {date === todayKey ? 'Dziś' : date < todayKey ? 'Minione' : 'Termin'}
                   </p>
                   <h2 className="text-lg font-semibold">{formatDateLabel(date)}</h2>
                 </div>
@@ -118,7 +145,7 @@ export const StudentCalendarView: React.FC<StudentCalendarViewProps> = ({
               </div>
 
               <div className="space-y-3">
-                {group.map((entry) => {
+                {group.map(({ entry }) => {
                   const time = entry.payload.start && entry.payload.end
                     ? `${entry.payload.start}–${entry.payload.end}`
                     : entry.payload.start || 'Bez godziny';
@@ -141,11 +168,9 @@ export const StudentCalendarView: React.FC<StudentCalendarViewProps> = ({
                         <span className="inline-flex items-center gap-1.5 rounded-full border bg-muted/40 px-2 py-1">
                           <CalendarDays className="size-3.5" /> {formatShortDate(date)}
                         </span>
-                        {location && (
-                          <span className="inline-flex items-center gap-1.5 rounded-full border bg-muted/40 px-2 py-1">
-                            <MapPin className="size-3.5" /> {location}
-                          </span>
-                        )}
+                        <span className="inline-flex items-center gap-1.5 rounded-full border bg-muted/40 px-2 py-1">
+                          <MapPin className="size-3.5" /> {location}
+                        </span>
                         {entry.payload.weekly && (
                           <span className="inline-flex items-center gap-1.5 rounded-full border bg-muted/40 px-2 py-1">
                             <Repeat2 className="size-3.5" /> Co tydzień

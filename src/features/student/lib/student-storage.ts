@@ -25,6 +25,9 @@ export async function uploadStudentFile(
   }
 
   const path = reservation.data as string;
+  if (typeof path !== 'string' || !path) {
+    throw new Error('Nie udało się zarezerwować miejsca na plik.');
+  }
   try {
     const result = await client.storage.from(STORAGE_BUCKET).upload(path, file, {
       upsert: false,

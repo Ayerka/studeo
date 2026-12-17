@@ -47,7 +47,9 @@ export async function readStudentBackup(file: File): Promise<StudentBackup> {
     throw new Error('Nieprawidłowy plik kopii zapasowej.');
   }
   const backup = parsed as Record<string, unknown>;
-  if (backup.app !== 'Studeo' || ![1, 2].includes(Number(backup.version))) {
+  const appName = String(backup.app ?? '');
+  const legacy = appName === 'Cyber od zera';
+  if ((!legacy && appName !== 'Studeo') || (!legacy && ![1, 2].includes(Number(backup.version)))) {
     throw new Error('Ta kopia nie jest obsługiwaną kopią Studeo.');
   }
   const subjects = Array.isArray(backup.subjects) ? backup.subjects : [];

@@ -40,9 +40,9 @@ export function applyOcrPage(
   pages[targetIdx] = { ...source, text: retainedText };
 
   const ocr = {
-    ...(entry.payload.ocr || {}),
+    ...entry.payload.ocr,
     pages: {
-      ...(entry.payload.ocr?.pages || {}),
+      ...entry.payload.ocr?.pages,
       [pageNumber]: {
         at: new Date().toISOString(),
         uncertain: result.uncertain || !text,

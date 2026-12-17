@@ -20,7 +20,7 @@ export const CourseHeader: React.FC<CourseHeaderProps> = ({
   onOpenSidebar,
   onNavigate,
 }) => (
-  <header className="h-16 border-b bg-background/95 backdrop-blur-sm sticky top-0 z-30 flex items-center justify-between gap-4 px-4 sm:px-6 mb-6">
+  <header className="print:hidden h-16 border-b bg-background/95 backdrop-blur-sm sticky top-0 z-30 flex items-center justify-between gap-4 px-4 sm:px-6 mb-6">
     <div className="flex items-center gap-3 flex-1 max-w-md">
       <Button
         variant="ghost"
@@ -56,6 +56,7 @@ export const CourseHeader: React.FC<CourseHeaderProps> = ({
         variant="outline"
         size="icon-sm"
         title="Pulpit kursu"
+        aria-label="Przejdź do pulpitu kursu"
         onClick={() => onNavigate('home')}
       >
         <Home className="size-4" />

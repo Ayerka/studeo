@@ -3,7 +3,6 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import {
-  Sparkles,
   Check,
   ArrowRight,
   BookOpen,
@@ -12,11 +11,7 @@ import {
   Layers,
   ScanText,
   Database,
-  ShieldCheck,
   Brain,
-  Download,
-  Mail,
-  ChevronDown,
 } from 'lucide-react';
 
 interface LandingPageProps {
@@ -51,7 +46,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     ],
     [
       'Czy Studeo odczyta zeskanowany PDF?',
-      'Tak, aplikacja posiada wbudowany moduł OCR odczytujący tekst ze skanów i zdjęć z tablicy, który możesz przejrzeć i skorygować przed wygenerowaniem kursu.',
+      'Tak, aplikacja odczytuje tekst ze skanów PDF (OCR) i pozwala go przejrzeć oraz poprawić przed wygenerowaniem kursu.',
     ],
     [
       'Kto widzi moje materiały?',
@@ -74,7 +69,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-muted-foreground">
             <a href="#advantages" className="hover:text-foreground transition-colors">Przewagi</a>
-            <a href="#how" className="hover:text-foreground transition-colors">Jak to działa</a>
+            <a href="#modules" className="hover:text-foreground transition-colors">Moduły</a>
             <a href="#plans" className="hover:text-foreground transition-colors">Plany</a>
             <a href="#faq" className="hover:text-foreground transition-colors">FAQ</a>
             <button
@@ -227,7 +222,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </section>
 
         {/* Pasek modułów */}
-        <div className="py-6 border-y flex flex-wrap items-center justify-between gap-4 text-xs font-semibold text-muted-foreground">
+        <div id="modules" className="py-6 border-y flex flex-wrap items-center justify-between gap-4 text-xs font-semibold text-muted-foreground">
           <span className="uppercase tracking-wider text-foreground">Wszystko w jednym miejscu:</span>
           <span className="inline-flex items-center gap-1.5 text-foreground"><BookOpen className="size-4 text-primary" /> Notatki</span>
           <span>✦</span>
@@ -278,9 +273,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <Card>
               <CardHeader>
                 <ScanText className="size-8 text-primary mb-2" />
-                <CardTitle className="text-lg">OCR skanów i slajdów</CardTitle>
+                <CardTitle className="text-lg">OCR skanów PDF</CardTitle>
                 <CardDescription>
-                  Wbudowany silnik odczytuje tekst ze skanów PDF i zdjęć notatek, zamieniając je w interaktywne lekcje.
+                  Wbudowany silnik odczytuje tekst ze skanowanych stron PDF, zamieniając je w interaktywne lekcje.
                 </CardDescription>
               </CardHeader>
             </Card>

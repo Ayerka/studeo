@@ -1,9 +1,11 @@
 import React from 'react';
 import type { User } from '@supabase/supabase-js';
-import { studentStats } from '../lib/student-stats.js';
-import { coursePlan } from '../lib/subject-course.js';
-import { dateKey, dueCards, occursOn } from '../lib/student-model.js';
-import type { ProgressState, StudentEntry, StudentSubject } from '../../../types.js';
+import { studentStats } from '../lib/student-stats';
+import { coursePlan } from '../lib/subject-course';
+import { dueCards, occursOn } from '../lib/student-model';
+import { dateKey } from '@/lib/date';
+import { LESSONS } from '@/data/courseData';
+import type { ProgressState, StudentEntry, StudentSubject } from '@/types';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -24,7 +26,7 @@ interface StudentDashboardProps {
   subjects: StudentSubject[];
   entries: StudentEntry[];
   builtinProgress: ProgressState;
-  onNavigate: (view: 'subjects' | 'tasks' | 'calendar' | 'reviews' | 'subject') => void;
+  onNavigate: (view: 'subjects' | 'tasks' | 'calendar' | 'reviews') => void;
   onOpenSubject: (subjectId: string) => void;
   onCreateSubject: () => void;
   onOpenBuiltinCourse: () => void;
@@ -52,6 +54,18 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
     .sort((a, b) => (a.payload.start || '').localeCompare(b.payload.start || ''));
   const stats = studentStats(subjects, entries, user.id, { progress: builtinProgress });
 
+  const cardAction = (action: () => void) => ({
+    role: 'button' as const,
+    tabIndex: 0,
+    onClick: action,
+    onKeyDown: (event: React.KeyboardEvent) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        action();
+      }
+    },
+  });
+
   return (
     <div className="student-view-shell">
       <header className="student-view-header">
@@ -69,9 +83,9 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
         <Badge variant="outline" className="text-primary border-primary/30">
           Studeo · niezbędnik studencki
         </Badge>
-        <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight">
+        <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight">
           Mniej chaosu.<br />Więcej zrozumienia.
-        </h1>
+        </h2>
         <p className="text-muted-foreground text-sm sm:text-base max-w-xl">
           Materiały, terminy i powtórki w Twojej prywatnej przestrzeni. Dziś:{' '}
           <span className="text-foreground font-medium capitalize">
@@ -90,7 +104,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
 
       {/* Szybkie liczniki */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card className="cursor-pointer hover:border-primary/40 transition-colors" onClick={() => onNavigate('subjects')}>
+        <Card className="cursor-pointer hover:border-primary/40 transition-colors focus-visible:ring-3 focus-visible:ring-ring/50" {...cardAction(() => onNavigate('subjects'))}>
           <CardHeader className="pb-2">
             <CardDescription className="text-xs">Twoje przedmioty</CardDescription>
             <CardTitle className="text-3xl font-extrabold">{activeSubjects.length}</CardTitle>
@@ -100,7 +114,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
           </CardContent>
         </Card>
 
-        <Card className="cursor-pointer hover:border-primary/40 transition-colors" onClick={() => onNavigate('reviews')}>
+        <Card className="cursor-pointer hover:border-primary/40 transition-colors focus-visible:ring-3 focus-visible:ring-ring/50" {...cardAction(() => onNavigate('reviews'))}>
           <CardHeader className="pb-2">
             <CardDescription className="text-xs">Fiszki do powtórki</CardDescription>
             <CardTitle className="text-3xl font-extrabold text-primary">{due.length}</CardTitle>
@@ -110,7 +124,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
           </CardContent>
         </Card>
 
-        <Card className="cursor-pointer hover:border-primary/40 transition-colors" onClick={() => onNavigate('tasks')}>
+        <Card className="cursor-pointer hover:border-primary/40 transition-colors focus-visible:ring-3 focus-visible:ring-ring/50" {...cardAction(() => onNavigate('tasks'))}>
           <CardHeader className="pb-2">
             <CardDescription className="text-xs">Otwarte zadania</CardDescription>
             <CardTitle className="text-3xl font-extrabold">{tasks.length}</CardTitle>
@@ -139,7 +153,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               <span className="text-muted-foreground">Ukończone lekcje</span>
               <span className="font-bold">{stats.doneLessons} / {stats.totalLessons}</span>
             </div>
-            <Progress value={(stats.doneLessons / Math.max(stats.totalLessons, 1)) * 100} className="h-1.5" />
+            <Progress value={(stats.doneLessons / Math.max(stats.totalLessons, 1)) * 100} aria-label="Postęp ukończonych lekcji" className="h-1.5" />
           </div>
 
           <div className="space-y-2">
@@ -147,7 +161,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               <span className="text-muted-foreground">Opanowane fiszki</span>
               <span className="font-bold">{stats.known} / {stats.cards}</span>
             </div>
-            <Progress value={(stats.known / Math.max(stats.cards, 1)) * 100} className="h-1.5" />
+            <Progress value={(stats.known / Math.max(stats.cards, 1)) * 100} aria-label="Postęp opanowanych fiszek" className="h-1.5" />
           </div>
 
           <div className="space-y-2">
@@ -155,7 +169,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               <span className="text-muted-foreground">Wykonane zadania</span>
               <span className="font-bold">{stats.doneTasks} / {stats.tasks}</span>
             </div>
-            <Progress value={(stats.doneTasks / Math.max(stats.tasks, 1)) * 100} className="h-1.5" />
+            <Progress value={(stats.doneTasks / Math.max(stats.tasks, 1)) * 100} aria-label="Postęp wykonanych zadań" className="h-1.5" />
           </div>
 
           <div className="space-y-2">
@@ -253,7 +267,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
             <CardHeader>
               <Badge variant="secondary" className="w-fit text-[10px]">KURS SYSTEMOWY</Badge>
               <CardTitle className="text-lg">Od zera do hakera</CardTitle>
-              <CardDescription className="text-xs">34 lekcje · fiszki · testy · słownik</CardDescription>
+              <CardDescription className="text-xs">{LESSONS.length} lekcje · fiszki · testy · słownik</CardDescription>
             </CardHeader>
             <div className="p-6 pt-0">
               <Button size="sm" className="w-full" onClick={onOpenBuiltinCourse}>
@@ -265,23 +279,35 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
           {activeSubjects.map((subject) => {
             const plan = coursePlan(entries, subject.id);
             const lessons = plan.current.flatMap(({ deck }) => deck.payload.sections || []);
-            if (!lessons.length && !plan.pending.length) return null;
-            const completed = plan.current.reduce(
-              (total, { deck }) => total + Object.keys(deck.payload.lessonDone || {}).length,
-              0,
-            );
-            const progress = lessons.length ? Math.round((completed / lessons.length) * 100) : 0;
+            const publicDecks = entries.filter((entry) =>
+              entry.subject_id === subject.id && entry.kind === 'deck' && entry.payload.publicCourseSlug);
+            const allPublicCards = publicDecks.flatMap((deck) => deck.payload.cards || []);
+            const lessonCount = publicDecks.length || lessons.length;
+            const pending = publicDecks.length ? 0 : plan.pending.length;
+            if (!lessonCount && !pending) return null;
+            const completed = publicDecks.length
+              ? allPublicCards.filter((card) => card.known).length
+              : plan.current.reduce(
+                  (total, { deck }) => total + Object.keys(deck.payload.lessonDone || {}).length,
+                  0,
+                );
+            const progressBase = publicDecks.length ? allPublicCards.length : lessons.length;
+            const progress = progressBase ? Math.min(100, Math.round((completed / progressBase) * 100)) : 0;
             return (
               <Card key={subject.id} className="flex flex-col justify-between hover:border-primary/40 transition-colors">
                 <CardHeader>
-                  <Badge variant="outline" className="w-fit text-[10px]">TWÓJ PRYWATNY KURS</Badge>
+                  <Badge variant="outline" className="w-fit text-[10px]">
+                    {publicDecks.length ? 'KURS PUBLICZNY' : 'TWÓJ PRYWATNY KURS'}
+                  </Badge>
                   <CardTitle className="text-lg">{subject.title}</CardTitle>
                   <CardDescription className="text-xs">
-                    {plan.current.length} {plan.current.length === 1 ? 'moduł' : 'moduły'} · {lessons.length} lekcji
+                    {publicDecks.length
+                      ? `${publicDecks.length} lekcji publicznego kursu`
+                      : `${plan.current.length} ${plan.current.length === 1 ? 'moduł' : 'moduły'} · ${lessons.length} lekcji`}
                   </CardDescription>
                 </CardHeader>
                 <div className="p-6 pt-0">
-                  {lessons.length > 0 && (
+                  {progressBase > 0 && (
                     <div className="mb-3 space-y-1.5">
                       <div className="flex justify-between text-xs text-muted-foreground">
                         <span>Postęp kursu</span><span>{progress}%</span>
@@ -289,9 +315,9 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                       <Progress value={progress} aria-label={`Postęp kursu ${subject.title}`} />
                     </div>
                   )}
-                  {plan.pending.length > 0 && (
+                  {pending > 0 && (
                     <p className="mb-3 text-xs font-medium text-primary">
-                      {plan.pending.length} {plan.pending.length === 1 ? 'nowa część czeka' : 'nowe części czekają'} na opracowanie
+                      {pending} {pending === 1 ? 'nowa część czeka' : 'nowe części czekają'} na opracowanie
                     </p>
                   )}
                   <Button size="sm" variant="outline" className="w-full" onClick={() => onOpenSubject(subject.id)}>

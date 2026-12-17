@@ -11,28 +11,44 @@ export const RegisterForm: React.FC<{ onSuccess: () => void }> = ({ onSuccess })
   const [message, setMessage] = useState('');
   const [isError, setIsError] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (loading) return;
+
     if (!supabase) {
       setMessage('Brak konfiguracji Supabase.');
       setIsError(true);
       return;
     }
+
     setLoading(true);
     setMessage('');
     setIsError(false);
 
     try {
-      const { error } = await supabase.auth.signUp({
-        email,
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
         password,
-        options: { data: { display_name: name }, emailRedirectTo: window.location.origin },
+        options: { data: { display_name: name.trim() }, emailRedirectTo: window.location.origin },
       });
       if (error) throw error;
-      setMessage('Konto utworzone! Jeśli wymagane jest potwierdzenie, sprawdź e-mail.');
-      setTimeout(onSuccess, 1500);
-    } catch (err: any) {
-      setMessage(err.message || 'Nie udało się zarejestrować.');
+
+      if (data.session) {
+        setMessage('Konto utworzone. Przechodzę do panelu…');
+        onSuccess();
+      } else {
+        setMessage('Konto utworzone! Sprawdź e-mail i potwierdź adres, aby się zalogować.');
+      }
+    } catch (error: unknown) {
+      const raw = error instanceof Error ? error.message : '';
+      const message = raw.toLowerCase();
+      setMessage(
+        message.includes('already registered')
+          ? 'Konto z tym adresem e-mail już istnieje. Zaloguj się lub zresetuj hasło.'
+          : message.includes('password')
+            ? 'Hasło nie spełnia wymagań. Użyj co najmniej 12 znaków.'
+            : 'Nie udało się zarejestrować. Spróbuj ponownie.',
+      );
       setIsError(true);
     } finally {
       setLoading(false);
@@ -40,9 +56,12 @@ export const RegisterForm: React.FC<{ onSuccess: () => void }> = ({ onSuccess })
   };
 
   return (
-    <form className="space-y-4" onSubmit={handleSubmit}>
+    <form className="space-y-4" onSubmit={handleSubmit} aria-label="Formularz rejestracji">
       {message && (
-        <p className={`text-sm font-medium ${isError ? 'text-destructive' : 'text-emerald-600'}`}>
+        <p
+          className={`text-sm font-medium ${isError ? 'text-destructive' : 'text-emerald-600'}`}
+          role={isError ? 'alert' : 'status'}
+        >
           {message}
         </p>
       )}
@@ -51,9 +70,11 @@ export const RegisterForm: React.FC<{ onSuccess: () => void }> = ({ onSuccess })
         <Input
           id="regName"
           placeholder="Imię lub pseudonim"
+          autoComplete="nickname"
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(event) => setName(event.target.value)}
           required
+          disabled={loading}
         />
       </div>
       <div className="space-y-1.5">
@@ -62,9 +83,11 @@ export const RegisterForm: React.FC<{ onSuccess: () => void }> = ({ onSuccess })
           id="regEmail"
           type="email"
           placeholder="twoj.email@student.pl"
+          autoComplete="email"
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(event) => setEmail(event.target.value)}
           required
+          disabled={loading}
         />
       </div>
       <div className="space-y-1.5">
@@ -72,10 +95,12 @@ export const RegisterForm: React.FC<{ onSuccess: () => void }> = ({ onSuccess })
         <Input
           id="regPassword"
           type="password"
+          autoComplete="new-password"
           minLength={12}
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          onChange={(event) => setPassword(event.target.value)}
           required
+          disabled={loading}
         />
       </div>
       <Button type="submit" className="w-full" disabled={loading}>

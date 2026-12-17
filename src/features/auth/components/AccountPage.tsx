@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ArrowLeft, Check, LogOut, Moon, Palette, Sun, UserRound, Settings2, HardDrive } from 'lucide-react';
 
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { AccountUsagePanel } from './AccountUsagePanel';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '../AuthContext';
+import { useTheme } from '@/app/theme';
+import type { ThemeMode } from '@/app/theme';
 
 interface AccountPageProps {
   onBack: () => void;
@@ -15,21 +16,6 @@ interface AccountPageProps {
 }
 
 type AccountSection = 'account' | 'usage' | 'settings';
-type ThemeMode = 'light' | 'dark' | 'system';
-type ProfileSettings = {
-  compactCards: boolean;
-  smartReminders: boolean;
-  quickActions: boolean;
-  theme: ThemeMode;
-};
-
-const PROFILE_SETTINGS_KEY = 'studeo-profile-settings';
-const DEFAULT_PROFILE_SETTINGS: ProfileSettings = {
-  compactCards: false,
-  smartReminders: true,
-  quickActions: true,
-  theme: 'system',
-};
 
 const navigation: { id: AccountSection; label: string; icon: typeof UserRound }[] = [
   { id: 'account', label: 'Konto', icon: UserRound },
@@ -39,38 +25,18 @@ const navigation: { id: AccountSection; label: string; icon: typeof UserRound }[
 
 export function AccountPage({ onBack, onLogout }: AccountPageProps) {
   const { user } = useAuth();
+  const { theme, setTheme } = useTheme();
   const [section, setSection] = useState<AccountSection>('account');
   const [displayName, setDisplayName] = useState(String(user?.user_metadata?.display_name || ''));
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
-  const [settings, setSettings] = useState<ProfileSettings>(() => {
-    if (typeof window === 'undefined') return DEFAULT_PROFILE_SETTINGS;
-    try {
-      const saved = window.localStorage.getItem(PROFILE_SETTINGS_KEY);
-      return saved ? { ...DEFAULT_PROFILE_SETTINGS, ...JSON.parse(saved) } : DEFAULT_PROFILE_SETTINGS;
-    } catch {
-      return DEFAULT_PROFILE_SETTINGS;
-    }
-  });
-
-  useEffect(() => {
-    window.localStorage.setItem(PROFILE_SETTINGS_KEY, JSON.stringify(settings));
-  }, [settings]);
-
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const applyTheme = () => {
-      const mode = settings.theme === 'system' ? (media.matches ? 'dark' : 'light') : settings.theme;
-      document.documentElement.classList.toggle('dark', mode === 'dark');
-      document.documentElement.style.colorScheme = mode;
-    };
-    applyTheme();
-    media.addEventListener('change', applyTheme);
-    return () => media.removeEventListener('change', applyTheme);
-  }, [settings.theme]);
 
   const saveDisplayName = async () => {
-    if (!supabase || !displayName.trim()) return;
+    if (!displayName.trim()) return;
+    if (!supabase) {
+      setStatus('Usługa konta nie jest skonfigurowana.');
+      return;
+    }
     setBusy(true);
     setStatus('');
     const { error } = await supabase.auth.updateUser({ data: { display_name: displayName.trim().slice(0, 80) } });
@@ -79,7 +45,14 @@ export function AccountPage({ onBack, onLogout }: AccountPageProps) {
   };
 
   const sendPasswordReset = async () => {
-    if (!supabase || !user?.email) return;
+    if (!user?.email) {
+      setStatus('Konto nie ma adresu e-mail.');
+      return;
+    }
+    if (!supabase) {
+      setStatus('Usługa konta nie jest skonfigurowana.');
+      return;
+    }
     setBusy(true);
     setStatus('');
     const { error } = await supabase.auth.resetPasswordForEmail(user.email, {
@@ -87,10 +60,6 @@ export function AccountPage({ onBack, onLogout }: AccountPageProps) {
     });
     setStatus(error ? 'Nie udało się wysłać linku. Spróbuj ponownie później.' : 'Wysłaliśmy link do zmiany hasła. Sprawdź pocztę i folder spam.');
     setBusy(false);
-  };
-
-  const toggleSetting = (key: keyof Omit<ProfileSettings, 'theme'>) => {
-    setSettings((current) => ({ ...current, [key]: !current[key] }));
   };
 
   const sectionTitle = navigation.find((item) => item.id === section)?.label ?? 'Konto';
@@ -183,42 +152,27 @@ export function AccountPage({ onBack, onLogout }: AccountPageProps) {
             {section === 'settings' && (
               <Card>
                 <CardHeader>
-                  <CardTitle>Wygląd i preferencje</CardTitle>
-                  <CardDescription>Dopasuj wygląd aplikacji i sposób pracy.</CardDescription>
+                  <CardTitle>Wygląd</CardTitle>
+                  <CardDescription>Dopasuj motyw aplikacji. Ustawienie zapisuje się na tym urządzeniu.</CardDescription>
                 </CardHeader>
                 <CardContent className="max-w-3xl space-y-7">
                   <section className="space-y-3" aria-labelledby="account-theme-title">
                     <h2 id="account-theme-title" className="text-sm font-semibold">Motyw</h2>
                     <div className="grid gap-3 sm:grid-cols-3">
-                      {([{ id: 'light', label: 'Jasny', icon: Sun }, { id: 'dark', label: 'Ciemny', icon: Moon }, { id: 'system', label: 'Systemowy', icon: Palette }] as const).map(({ id, label, icon: Icon }) => (
+                      {([{ id: 'light', label: 'Jasny', icon: Sun }, { id: 'dark', label: 'Ciemny', icon: Moon }, { id: 'system', label: 'Systemowy', icon: Palette }] as const satisfies readonly { id: ThemeMode; label: string; icon: typeof Sun }[]).map(({ id, label, icon: Icon }) => (
                         <button
                           key={id}
                           type="button"
-                          onClick={() => setSettings((current) => ({ ...current, theme: id }))}
-                          aria-pressed={settings.theme === id}
-                          className={`flex min-h-20 items-center justify-between gap-3 rounded-md border p-4 text-left transition-colors ${settings.theme === id ? 'border-primary bg-primary/5' : 'hover:bg-muted/50'}`}
+                          onClick={() => setTheme(id)}
+                          aria-pressed={theme === id}
+                          className={`flex min-h-20 items-center justify-between gap-3 rounded-md border p-4 text-left transition-colors ${theme === id ? 'border-primary bg-primary/5' : 'hover:bg-muted/50'}`}
                         >
                           <span className="flex items-center gap-3"><Icon className="size-4" /><span className="text-sm font-medium">{label}</span></span>
-                          {settings.theme === id && <Check className="size-4 text-primary" />}
+                          {theme === id && <Check className="size-4 text-primary" />}
                         </button>
                       ))}
                     </div>
                   </section>
-
-                  <section className="space-y-3" aria-labelledby="account-preferences-title">
-                    <h2 id="account-preferences-title" className="text-sm font-semibold">Preferencje</h2>
-                    {([
-                      ['compactCards', 'Kompaktowe karty', 'Mniej treści na pulpicie.'],
-                      ['smartReminders', 'Inteligentne przypomnienia', 'Podpowiedzi w sekcjach planowania.'],
-                      ['quickActions', 'Szybkie akcje', 'Skróty do najczęściej używanych narzędzi.'],
-                    ] as const).map(([key, label, description]) => (
-                      <button key={key} type="button" className="flex w-full items-center justify-between gap-4 rounded-md border px-4 py-3 text-left hover:bg-muted/30" onClick={() => toggleSetting(key)} aria-pressed={settings[key]}>
-                        <span><span className="block text-sm font-medium">{label}</span><span className="mt-1 block text-xs text-muted-foreground">{description}</span></span>
-                        <Badge variant={settings[key] ? 'default' : 'secondary'}>{settings[key] ? 'Włączone' : 'Wyłączone'}</Badge>
-                      </button>
-                    ))}
-                  </section>
-                  <Button type="button" variant="outline" onClick={() => setSettings(DEFAULT_PROFILE_SETTINGS)}>Przywróć ustawienia domyślne</Button>
                 </CardContent>
               </Card>
             )}

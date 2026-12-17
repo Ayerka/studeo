@@ -9,7 +9,7 @@ W Cloudflare Workers & Pages utwórz aplikację Worker z repozytorium GitHub `Ay
 - Nazwa Workera: `studeo` (zgodna z wrangler.jsonc).
 - Gałąź produkcyjna: `main`.
 - Katalog główny: katalog repozytorium.
-- Build command: `npm ci && npm test && npm run build`.
+- Build command: `npm ci && npm run check`.
 - Deploy command: `npx wrangler@4 deploy`.
 - Wyłącz wdrażanie innych gałęzi do produkcji.
 

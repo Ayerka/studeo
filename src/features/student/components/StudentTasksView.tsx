@@ -1,9 +1,10 @@
 import React from 'react';
-import type { StudentEntry } from '../../../types';
+import type { StudentEntry } from '@/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ArrowRight, CheckCheck, CircleDashed, Clock3, Plus } from 'lucide-react';
+import { dateKey } from '@/lib/date';
 
 export type StudentTaskStatus = 'todo' | 'doing' | 'done';
 
@@ -45,8 +46,8 @@ export const StudentTasksView: React.FC<StudentTasksViewProps> = ({
   const tasks = entries.filter((entry) => entry.kind === 'task');
   const todo = tasks.filter((entry) => (entry.payload.status || 'todo') === 'todo');
   const doing = tasks.filter((entry) => entry.payload.status === 'doing');
-  const done = tasks.filter((entry) => entry.payload.status === 'done');
-  const overdue = todo.filter((task) => task.payload.due && task.payload.due < new Date().toISOString().slice(0, 10)).length;
+  const overdue = tasks.filter((task) =>
+    task.payload.status !== 'done' && task.payload.due && task.payload.due < dateKey()).length;
 
   return (
     <section className="student-view-shell">
@@ -123,7 +124,7 @@ export const StudentTasksView: React.FC<StudentTasksViewProps> = ({
                     <div className="space-y-2">
                       <CardTitle className="text-sm font-semibold leading-snug">{task.title}</CardTitle>
                       {task.payload.due && (
-                        <p className={`text-[11px] ${task.payload.due < new Date().toISOString().slice(0, 10) && column === 'todo' ? 'text-destructive' : 'text-muted-foreground'}`}>
+                        <p className={`text-[11px] ${task.payload.due && task.payload.due < dateKey() && column === 'todo' ? 'text-destructive' : 'text-muted-foreground'}`}>
                           Termin: {formatDueDate(task.payload.due)}
                         </p>
                       )}
@@ -134,7 +135,7 @@ export const StudentTasksView: React.FC<StudentTasksViewProps> = ({
                         Otwórz
                       </Button>
 
-                      {column !== 'done' && (
+                      {column !== 'done' ? (
                         <Button
                           size="xs"
                           variant="outline"
@@ -142,6 +143,10 @@ export const StudentTasksView: React.FC<StudentTasksViewProps> = ({
                           disabled={busy}
                         >
                           {column === 'todo' ? 'W trakcie' : 'Zakończ'}
+                        </Button>
+                      ) : (
+                        <Button size="xs" variant="ghost" onClick={() => onUpdateStatus(task, 'todo')} disabled={busy}>
+                          Wznów
                         </Button>
                       )}
                     </div>

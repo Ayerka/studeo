@@ -9,7 +9,6 @@ export type StudentView =
   | 'plan'
   | 'subject'
   | 'entry'
-  | 'course-lesson'
   | 'edit'
   | 'courses'
   | 'library';

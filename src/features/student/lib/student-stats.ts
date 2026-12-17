@@ -1,16 +1,8 @@
 // src/features/student/lib/student-stats.ts
 import type { ProgressState, StudentEntry, StudentSubject } from '@/types';
 import { LESSONS } from '@/data/courseData';
+import { addDays, dateKey } from '@/lib/date';
 import { coursePlan } from './subject-course';
-
-export function dateKey(date: Date = new Date()): string {
-  return new Intl.DateTimeFormat('sv-SE', {
-    timeZone: 'Europe/Warsaw',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(date);
-}
 
 export function recordStudyDay(
   previous?: StudentEntry | null,
@@ -50,7 +42,8 @@ export function studentStats(
   const modules = [...activeSubjectIds].flatMap((subjectId) => coursePlan(activeEntries, subjectId).current.map((item) => item.deck));
   const studentLessons = modules.flatMap((deck) => deck.payload.sections || []);
   const totalLessons = LESSONS.length + studentLessons.length;
-  const doneLessons = Math.min(LESSONS.length, new Set(extra.progress?.done || []).size) + modules.reduce((total, deck) =>
+  const builtinDone = (extra.progress?.done || []).filter((id) => LESSONS.some((lesson) => lesson.id === id)).length;
+  const doneLessons = builtinDone + modules.reduce((total, deck) =>
     total + (deck.payload.sections || []).filter((_, index) => Boolean(deck.payload.lessonDone?.[index])).length, 0);
 
   const allCards = decks.flatMap((entry) => entry.payload.cards || []);
@@ -76,7 +69,7 @@ export function studentStats(
     const payload = entry.payload;
     (payload.studyDays || []).forEach(addStudyDate);
     Object.values(payload.lessonDone || {}).forEach((done) => {
-      if (done && typeof done === 'object' && done.at) addStudyDate(done.at);
+      if (done && typeof done === 'object' && 'at' in done && typeof done.at === 'string') addStudyDate(done.at);
     });
     (payload.cards || []).forEach((card) => { if (card.review?.lastAt) addStudyDate(card.review.lastAt); });
     for (const key of ['testAnswers', 'practice'] as const) {
@@ -92,19 +85,16 @@ export function studentStats(
   });
 
   let streak = 0;
-  const shift = (day: string, amount: number) => new Date(Date.parse(`${day}T12:00:00Z`) + amount * 86_400_000).toISOString().slice(0, 10);
-  let cursor = allStudyDays.has(dateKey()) ? dateKey() : shift(dateKey(), -1);
+  let cursor = allStudyDays.has(dateKey()) ? dateKey() : addDays(dateKey(), -1);
   while (allStudyDays.has(cursor)) {
     streak += 1;
-    cursor = shift(cursor, -1);
+    cursor = addDays(cursor, -1);
   }
 
   // Ostatnie 7 dni
   const week: { date: string; active: boolean }[] = [];
   for (let i = 6; i >= 0; i--) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    const key = shift(dateKey(d), 0);
+    const key = addDays(dateKey(), -i);
     week.push({ date: key, active: allStudyDays.has(key) });
   }
 

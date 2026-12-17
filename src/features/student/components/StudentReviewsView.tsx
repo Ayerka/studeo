@@ -1,10 +1,10 @@
 import React from 'react';
 import { ArrowRight, BookOpenCheck, CalendarClock, Layers, RotateCcw } from 'lucide-react';
-import type { StudentEntry, StudentSubject } from '../../../types';
+import type { StudentEntry, StudentSubject } from '@/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { dueCards } from '../lib/student-model.js';
+import { dueCards } from '../lib/student-model';
 
 interface StudentReviewsViewProps {
   entries: StudentEntry[];

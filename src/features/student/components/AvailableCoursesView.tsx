@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { listPublishedCourses } from '@/features/course/lib/public-courses';
+import { listPublishedCourses, normalizePublicCourse } from '@/features/course/lib/public-courses';
 import type { PublicCourse, StudentEntry, StudentSubject } from '@/types';
 import { BookOpen, Check, Search } from 'lucide-react';
 
@@ -29,36 +29,45 @@ export const AvailableCoursesView: React.FC<AvailableCoursesViewProps> = ({
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setError('');
 
-    void listPublishedCourses(client)
-      .then((published) => {
+    void (async () => {
+      try {
+        const published = await listPublishedCourses(client);
         if (!active) return;
-        setCourses(published);
-        setError(published.length ? '' : 'Brak opublikowanych kursów.');
-      })
-      .catch(async () => {
-        try {
-          const response = await fetch('/courses/od-zera-do-hakera.json', { cache: 'no-cache' });
-          if (!response.ok) throw new Error('Brak katalogu kursów.');
-          const raw = await response.json() as PublicCourse;
-          if (active) {
-            setCourses([raw]);
-            setError('');
-          }
-        } catch {
-          if (active) setError('Nie udało się pobrać katalogu kursów.');
+        if (published.length) {
+          setCourses(published);
+          return;
         }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+      } catch {
+        // Katalog publiczny z bazy może być niedostępny; próbujemy statycznego pliku.
+      }
 
-    return () => { active = false; };
-  }, [client]);
+      try {
+        const response = await fetch('/courses/od-zera-do-hakera.json', { cache: 'no-cache' });
+        if (!response.ok) throw new Error('Brak katalogu kursów.');
+        const course = normalizePublicCourse(await response.json());
+        if (!course) throw new Error('Nieprawidłowy katalog kursów.');
+        if (active) setCourses([course]);
+      } catch {
+        if (active) {
+          setCourses([]);
+          setError('Nie udało się pobrać katalogu kursów.');
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [client, reloadKey]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase('pl-PL');
@@ -92,6 +101,7 @@ export const AvailableCoursesView: React.FC<AvailableCoursesViewProps> = ({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Szukaj kursu lub tematu…"
+          aria-label="Szukaj kursu lub tematu"
           className="pl-9"
         />
       </div>
@@ -99,7 +109,12 @@ export const AvailableCoursesView: React.FC<AvailableCoursesViewProps> = ({
       {loading ? (
         <p className="text-sm text-muted-foreground">Wczytywanie katalogu…</p>
       ) : error ? (
-        <Card className="border-dashed"><CardContent className="py-8 text-center text-sm text-muted-foreground">{error}</CardContent></Card>
+        <Card className="border-dashed">
+          <CardContent className="space-y-3 py-8 text-center text-sm text-muted-foreground">
+            <p>{error}</p>
+            <Button variant="outline" size="sm" onClick={() => setReloadKey((key) => key + 1)}>Spróbuj ponownie</Button>
+          </CardContent>
+        </Card>
       ) : filtered.length === 0 ? (
         <Card className="border-dashed"><CardContent className="py-8 text-center text-sm text-muted-foreground">Nie znaleziono kursów dla „{query}”.</CardContent></Card>
       ) : (

@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
 import { coursePlan } from '../lib/subject-course';
+import { LESSONS } from '@/data/courseData';
 import type { ProgressState, StudentEntry, StudentSubject } from '@/types';
 import { BookOpen, Search } from 'lucide-react';
 
@@ -37,13 +38,29 @@ export const StudentCourseLibraryView: React.FC<StudentCourseLibraryViewProps> =
       .filter((subject) => !subject.archived)
       .map((subject) => {
         const subjectEntries = entries.filter((entry) => entry.subject_id === subject.id);
-        const publicEntry = subjectEntries.find((entry) => entry.payload.publicCourseSlug);
+        const publicEntries = subjectEntries.filter((entry) => entry.payload.publicCourseSlug);
+        const publicEntry = publicEntries[0];
         const plan = coursePlan(entries, subject.id);
-        const lessons = plan.current.flatMap(({ deck }) => deck.payload.sections || []);
-        const completed = plan.current.reduce(
-          (total, { deck }) => total + Object.keys(deck.payload.lessonDone || {}).length,
-          0,
-        );
+        let lessonCount = 0;
+        let progress = 0;
+        let pending = plan.pending.length;
+
+        if (publicEntry) {
+          const decks = publicEntries.filter((entry) => entry.kind === 'deck');
+          const allCards = decks.flatMap((deck) => deck.payload.cards || []);
+          const knownCards = allCards.filter((card) => card.known).length;
+          lessonCount = decks.length;
+          progress = allCards.length ? Math.round((knownCards / allCards.length) * 100) : 0;
+          pending = 0;
+        } else {
+          const lessons = plan.current.flatMap(({ deck }) => deck.payload.sections || []);
+          const completed = plan.current.reduce(
+            (total, { deck }) => total + Object.keys(deck.payload.lessonDone || {}).length,
+            0,
+          );
+          lessonCount = lessons.length;
+          progress = lessons.length ? Math.min(100, Math.round((completed / lessons.length) * 100)) : 0;
+        }
 
         return {
           id: subject.id,
@@ -52,9 +69,9 @@ export const StudentCourseLibraryView: React.FC<StudentCourseLibraryViewProps> =
           description: publicEntry
             ? 'Dodany publiczny kurs'
             : 'Kurs stworzony z Twoich materiałów',
-          lessonCount: lessons.length,
-          progress: lessons.length ? Math.round((completed / lessons.length) * 100) : 0,
-          pending: plan.pending.length,
+          lessonCount,
+          progress,
+          pending,
           onOpen: () => onOpenSubject(subject.id),
         };
       })
@@ -62,13 +79,16 @@ export const StudentCourseLibraryView: React.FC<StudentCourseLibraryViewProps> =
         !needle || `${course.title} ${course.description}`.toLocaleLowerCase('pl-PL').includes(needle)
       );
 
+    const lessonIds = new Set(LESSONS.map((lesson) => lesson.id));
+    const builtinDone = builtinProgress.done.filter((id) => lessonIds.has(id)).length;
+
     const systemCard = {
       id: 'builtin-od-zera-do-hakera',
       title: 'Od zera do hakera',
       type: 'system' as const,
-      description: 'Bezpieczeństwo IT · 34 lekcje · fiszki · testy · słownik',
-      lessonCount: 34,
-      progress: 0,
+      description: `Bezpieczeństwo IT · ${LESSONS.length} lekcji · fiszki · testy · słownik`,
+      lessonCount: LESSONS.length,
+      progress: LESSONS.length ? Math.round((builtinDone / LESSONS.length) * 100) : 0,
       pending: 0,
       onOpen: onOpenBuiltinCourse,
     };
@@ -82,7 +102,7 @@ export const StudentCourseLibraryView: React.FC<StudentCourseLibraryViewProps> =
       : all.filter((course) =>
           !needle || `${course.title} ${course.description}`.toLocaleLowerCase('pl-PL').includes(needle)
         );
-  }, [subjects, entries, builtinProgress.done.length, query, filter, onOpenBuiltinCourse, onOpenSubject]);
+  }, [subjects, entries, builtinProgress, query, filter, onOpenBuiltinCourse, onOpenSubject]);
 
   const filterLabels: { id: CourseFilter; label: string }[] = [
     { id: 'all', label: 'Wszystkie' },
@@ -107,11 +127,11 @@ export const StudentCourseLibraryView: React.FC<StudentCourseLibraryViewProps> =
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full max-w-md">
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Szukaj kursu…" className="pl-9" />
+          <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Szukaj kursu…" aria-label="Szukaj kursu" className="pl-9" />
         </div>
         <div className="flex flex-wrap gap-2">
           {filterLabels.map((item) => (
-            <Button key={item.id} size="sm" variant={filter === item.id ? 'default' : 'outline'} onClick={() => setFilter(item.id)}>
+            <Button key={item.id} size="sm" variant={filter === item.id ? 'default' : 'outline'} aria-pressed={filter === item.id} onClick={() => setFilter(item.id)}>
               {item.label}
             </Button>
           ))}

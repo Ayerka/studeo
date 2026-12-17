@@ -1,9 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { User } from '@supabase/supabase-js';
+import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { BookOpen, BookText, ClipboardList, House, Layers, Sparkles } from 'lucide-react';
-import { GLOSSARY } from '../../../data/courseData';
-import { coursePlan, courseQuestions, courseSnapshotId } from '../lib/subject-course.js';
-import type { StudentEntry, StudentSubject } from '../../../types';
+import { coursePlan, courseQuestions, courseSnapshotId } from '../lib/subject-course';
+import type { StudentEntry, StudentSubject } from '@/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -12,7 +11,7 @@ import { Progress } from '@/components/ui/progress';
 type CourseSection = 'home' | 'lessons' | 'flash' | 'exam' | 'glossary' | 'lesson';
 
 interface StudentCourseWorkspaceProps {
-  client: any;
+  client: SupabaseClient;
   user: User;
   subject: StudentSubject;
   entries: StudentEntry[];
@@ -58,6 +57,9 @@ export const StudentCourseWorkspace: React.FC<StudentCourseWorkspaceProps> = ({
   const lessonProgress = lessons.length ? Math.round((completedLessons / lessons.length) * 100) : 0;
   const cards = plan.current.flatMap(({ deck }) => deck.payload.cards || []);
   const questions = plan.current.reduce((total, { deck }) => total + (deck.payload.questions || []).length, 0);
+  const glossary = plan.current.flatMap(({ deck }) =>
+    (deck.payload.cards || []).map((card) => [card.front, card.back] as [string, string]),
+  );
 
   const buildCourse = async () => {
     if (building) return;
@@ -71,7 +73,7 @@ export const StudentCourseWorkspace: React.FC<StudentCourseWorkspaceProps> = ({
     stopRef.current = false;
     let completed = 0;
     let activeSnapshot: StudentEntry | null = null;
-    let activeMetadata: any = null;
+    let activeMetadata: NonNullable<StudentEntry['payload']['courseSnapshot']> | null = null;
     try {
       for (const job of jobs) {
         if (stopRef.current) break;
@@ -124,11 +126,12 @@ export const StudentCourseWorkspace: React.FC<StudentCourseWorkspaceProps> = ({
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionData.session.access_token}` },
             body: JSON.stringify({ materialId: snapshot.id }),
+            signal: AbortSignal.timeout(130_000),
           });
         } catch {
           throw new Error('Nie udało się połączyć z usługą tworzenia kursu. Sprawdź połączenie i spróbuj ponownie.');
         }
-        let result: any;
+        let result: { id?: string; error?: string; message?: string; code?: string };
         try {
           result = await response.json();
         } catch {
@@ -153,7 +156,7 @@ export const StudentCourseWorkspace: React.FC<StudentCourseWorkspaceProps> = ({
       setSection('home');
       const remainder = Math.max(0, jobs.length - completed);
       notify(`✓ Zapisano ${completed} nowych modułów.${remainder ? ` Pozostało ${remainder} części do wznowienia.` : ''}`);
-    } catch (error: any) {
+    } catch (error: unknown) {
       if (activeSnapshot && activeMetadata) {
         try {
           await saveEntry({
@@ -165,7 +168,7 @@ export const StudentCourseWorkspace: React.FC<StudentCourseWorkspaceProps> = ({
         }
       }
       await refresh();
-      notify(error.message || 'Nie udało się opracować kursu.', true);
+      notify(error instanceof Error ? error.message : 'Nie udało się opracować kursu.', true);
     } finally {
       setBuilding(false);
       setStopAfterCurrent(false);
@@ -184,31 +187,40 @@ export const StudentCourseWorkspace: React.FC<StudentCourseWorkspaceProps> = ({
       });
       onOpenEntry(exam);
       notify('Test zapisany. Możesz do niego wrócić później.');
-    } catch (error: any) {
-      notify(error.message || 'Nie udało się przygotować testu.', true);
+    } catch (error: unknown) {
+      notify(error instanceof Error ? error.message : 'Nie udało się przygotować testu.', true);
     }
   };
 
   const markLessonDone = async (deck: StudentEntry, index: number) => {
-    const done = { ...(deck.payload.lessonDone || {}) };
+    const done: NonNullable<StudentEntry['payload']['lessonDone']> = { ...deck.payload.lessonDone };
     if (done[index]) delete done[index];
-    else done[index] = { at: new Date().toISOString() } as any;
+    else done[index] = { at: new Date().toISOString() };
     try {
       await saveEntry({ ...deck, payload: { ...deck.payload, lessonDone: done } });
       notify('Postęp lekcji zapisany na Twoim koncie.');
       setLesson(null);
-    } catch (error: any) {
-      notify(error.message || 'Nie udało się zapisać postępu.', true);
+    } catch (error: unknown) {
+      notify(error instanceof Error ? error.message : 'Nie udało się zapisać postępu.', true);
     }
   };
 
+  const buildCourseRef = useRef(buildCourse);
+  buildCourseRef.current = buildCourse;
+  const autoBuildCompleteRef = useRef(onAutoBuildComplete);
+  autoBuildCompleteRef.current = onAutoBuildComplete;
+
   useEffect(() => {
-    if (autoBuild && !autoBuildRef.current) {
-      autoBuildRef.current = true;
-      void buildCourse();
+    if (!autoBuild) {
+      autoBuildRef.current = false;
+      return;
     }
-    if (!autoBuild) autoBuildRef.current = false;
-    onAutoBuildComplete?.();
+    if (autoBuildRef.current) return;
+    autoBuildRef.current = true;
+    void buildCourseRef.current().finally(() => {
+      autoBuildRef.current = false;
+      autoBuildCompleteRef.current?.();
+    });
   }, [autoBuild]);
 
   const renderLesson = () => {
@@ -236,7 +248,7 @@ export const StudentCourseWorkspace: React.FC<StudentCourseWorkspaceProps> = ({
       </> : section === 'lessons' ? <>
         <div className="student-hero space-y-3 border-b pb-5"><Badge variant="outline">Kurs przedmiotu</Badge><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Lekcje i materiały</h1><p className="text-sm text-muted-foreground">{completedLessons} z {lessons.length} lekcji ukończonych · {plan.pending.length} nowych części.</p><Button onClick={() => void buildCourse()} type="button" disabled={building}>{building ? 'Tworzę kurs…' : 'Utwórz / zaktualizuj kurs'}</Button></div>
         <div className="course-outline grid gap-4 sm:grid-cols-2">{plan.current.map(({ deck, job }) => <Card className="course-module content-start gap-4" key={deck.id}><Badge variant="secondary">Moduł · {job.source.title}</Badge><h2 className="text-lg font-semibold">{deck.title}</h2><ol className="course-lessons mb-5 list-none space-y-1 p-0">{(deck.payload.sections || []).map((item, index) => <li key={index}><Button variant="ghost" className="w-full justify-start" onClick={() => setLesson({ deck, index })} type="button"><span>{deck.payload.lessonDone?.[index] ? '✓' : '○'}</span>{item.title || `Lekcja ${index + 1}`}</Button></li>)}</ol><Button variant="outline" onClick={() => onOpenEntry(deck)} type="button">Fiszki i ćwiczenia modułu</Button></Card>)}</div>
-      </> : section === 'flash' ? <><div className="student-hero space-y-3 border-b pb-5"><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Fiszki z kursu</h1><p className="text-sm text-muted-foreground">Moduły opracowane z materiałów tego przedmiotu.</p></div><div className="student-grid grid gap-4 sm:grid-cols-2">{plan.current.map(({ deck, job }) => <Card className="gap-4 p-5 sm:p-6" key={deck.id}><h2 className="text-lg font-semibold">{job.source.title}</h2><Badge variant="secondary">{deck.payload.cards?.length || 0} fiszek</Badge><Button className="w-fit" onClick={() => onOpenEntry(deck)} type="button">Ucz się</Button></Card>)}</div></> : section === 'exam' ? <><div className="student-hero space-y-3 border-b pb-5"><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Test z kursu</h1><p className="text-sm text-muted-foreground">Wybierz długość testu z aktualnych pytań modułów.</p></div><div className="student-actions flex flex-wrap gap-2">{[10, 20, 30].map((count) => <Button onClick={() => void createCourseExam(count)} type="button" key={count}>{count} pytań</Button>)}</div></> : <><div className="student-hero space-y-3 border-b pb-5"><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Słownik kursu</h1><p className="text-sm text-muted-foreground">Najważniejsze pojęcia z kursu bezpieczeństwa IT.</p></div><dl className="student-list grid gap-3">{GLOSSARY.map(([term, definition]) => <Card className="student-item gap-2 p-4 shadow-none" key={term}><dt className="font-semibold">{term}</dt><dd className="text-sm leading-6 text-muted-foreground">{definition}</dd></Card>)}</dl></>}
+      </> : section === 'flash' ? <><div className="student-hero space-y-3 border-b pb-5"><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Fiszki z kursu</h1><p className="text-sm text-muted-foreground">Moduły opracowane z materiałów tego przedmiotu.</p></div><div className="student-grid grid gap-4 sm:grid-cols-2">{plan.current.map(({ deck, job }) => <Card className="gap-4 p-5 sm:p-6" key={deck.id}><h2 className="text-lg font-semibold">{job.source.title}</h2><Badge variant="secondary">{deck.payload.cards?.length || 0} fiszek</Badge><Button className="w-fit" onClick={() => onOpenEntry(deck)} type="button">Ucz się</Button></Card>)}</div></> : section === 'exam' ? <><div className="student-hero space-y-3 border-b pb-5"><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Test z kursu</h1><p className="text-sm text-muted-foreground">Wybierz długość testu z aktualnych pytań modułów.</p></div><div className="student-actions flex flex-wrap gap-2">{[10, 20, 30].map((count) => <Button onClick={() => void createCourseExam(count)} type="button" key={count}>{count} pytań</Button>)}</div></> : <><div className="student-hero space-y-3 border-b pb-5"><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Słownik kursu</h1><p className="text-sm text-muted-foreground">Pojęcia i odpowiedzi z fiszek opracowanych modułów.</p></div>{glossary.length ? <dl className="student-list grid gap-3">{glossary.map(([term, definition], index) => <Card className="student-item gap-2 p-4 shadow-none" key={`${term}-${index}`}><dt className="font-semibold">{term}</dt><dd className="text-sm leading-6 text-muted-foreground">{definition}</dd></Card>)}</dl> : <Card className="border-dashed p-8 text-center text-sm text-muted-foreground">Słownik pojawi się po opracowaniu modułów z fiszkami.</Card>}</>}
     </div>
   </section>;
 };

@@ -1,63 +1,65 @@
-// src/features/course/lib/state.ts
 import type { Lesson, GlossaryItem, ProgressState } from '@/types';
 
+const asRecord = (value: unknown): Record<string, unknown> =>
+  value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+
 export function normalizeProgress(
-  raw: any,
+  raw: unknown,
   lessons: Lesson[] = [],
-  glossary: GlossaryItem[] = []
+  glossary: GlossaryItem[] = [],
 ): ProgressState {
-  const lessonIds = new Set(lessons.map((l) => l.id));
-  const glossaryTerms = new Set(glossary.map((g) => g[0]));
+  const source = asRecord(raw);
+  const lessonIds = new Set(lessons.map((lesson) => lesson.id));
+  const glossaryTerms = new Set(glossary.map((item) => item[0]));
 
-  const done = Array.isArray(raw?.done)
-    ? raw.done.filter((id: unknown): id is string => typeof id === 'string' && lessonIds.has(id))
+  const done = Array.isArray(source.done)
+    ? source.done.filter((id): id is string => typeof id === 'string' && lessonIds.has(id))
     : [];
 
-  const flashKnown = Array.isArray(raw?.flashKnown)
-    ? raw.flashKnown.filter((term: unknown): term is string => typeof term === 'string' && glossaryTerms.has(term))
+  const flashKnown = Array.isArray(source.flashKnown)
+    ? source.flashKnown.filter((term): term is string => typeof term === 'string' && glossaryTerms.has(term))
     : [];
 
-  const examBest = typeof raw?.examBest === 'number' && Number.isFinite(raw.examBest)
-    ? Math.max(0, Math.min(100, Math.round(raw.examBest)))
+  const examBest = typeof source.examBest === 'number' && Number.isFinite(source.examBest)
+    ? Math.max(0, Math.min(100, Math.round(source.examBest)))
     : 0;
 
-  const examCount = typeof raw?.examCount === 'number' && Number.isFinite(raw.examCount)
-    ? Math.max(0, Math.round(raw.examCount))
+  const examCount = typeof source.examCount === 'number' && Number.isFinite(source.examCount)
+    ? Math.max(0, Math.round(source.examCount))
     : 0;
 
   const quizScores: Record<string, { total: number; correct: number }> = {};
-  if (raw?.quizScores && typeof raw.quizScores === 'object') {
-    for (const [k, v] of Object.entries(raw.quizScores as Record<string, any>)) {
-      if (lessonIds.has(k) && v && typeof v === 'object') {
-        const total = typeof v.total === 'number' ? Math.max(0, v.total) : 0;
-        const correct = typeof v.correct === 'number' ? Math.max(0, Math.min(total, v.correct)) : 0;
-        quizScores[k] = { total, correct };
-      }
-    }
+  for (const [key, value] of Object.entries(asRecord(source.quizScores))) {
+    if (!lessonIds.has(key)) continue;
+    const score = asRecord(value);
+    const total = typeof score.total === 'number' && Number.isFinite(score.total) ? Math.max(0, score.total) : 0;
+    const correct = typeof score.correct === 'number' && Number.isFinite(score.correct)
+      ? Math.max(0, Math.min(total, score.correct))
+      : 0;
+    quizScores[key] = { total, correct };
   }
 
   return { done, flashKnown, examBest, examCount, quizScores };
 }
 
-export function safeAnswers(rawQuiz: any, lessons: Lesson[] = []) {
+export function safeAnswers(rawQuiz: unknown, lessons: Lesson[] = []) {
   const answers: Record<string, number> = {};
   const shown: Record<string, boolean> = {};
 
-  if (!rawQuiz || typeof rawQuiz !== 'object') return { answers, shown };
+  const source = asRecord(rawQuiz);
+  if (!Object.keys(source).length) return { answers, shown };
 
-  const rawAnswers = rawQuiz.answers;
-  const rawShown = rawQuiz.shown;
+  const rawAnswers = asRecord(source.answers);
+  const rawShown = asRecord(source.shown);
 
   for (const lesson of lessons) {
-    lesson.quiz.forEach((q, idx) => {
-      const key = `${lesson.id}-${idx}`;
-      if (rawAnswers && Number.isInteger(rawAnswers[key])) {
-        const val = rawAnswers[key];
-        if (val >= 0 && val < q.options.length) {
-          answers[key] = val;
-        }
+    lesson.quiz.forEach((question, index) => {
+      const key = `${lesson.id}-${index}`;
+      const answer = rawAnswers[key];
+      if (typeof answer === 'number' && Number.isInteger(answer) && answer >= 0 && answer < question.options.length) {
+        answers[key] = answer;
       }
-      if (rawShown && typeof rawShown[key] === 'boolean') {
+      if (typeof rawShown[key] === 'boolean') {
         shown[key] = rawShown[key];
       }
     });

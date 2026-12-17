@@ -1,7 +1,7 @@
-
 import React from 'react';
 
 import { AuthProvider } from '@/features/auth/AuthContext';
+import { ThemeProvider } from './theme';
 
 interface ProvidersProps {
   children: React.ReactNode;
@@ -9,8 +9,8 @@ interface ProvidersProps {
 
 export const Providers = ({ children }: ProvidersProps) => {
   return (
-    <AuthProvider>
-      {children}
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>{children}</AuthProvider>
+    </ThemeProvider>
   );
 };

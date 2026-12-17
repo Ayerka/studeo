@@ -36,7 +36,14 @@ export const LoginForm = ({ onSuccess }: LoginFormProps) => {
       });
 
       if (error) {
-        setErrorMsg('Nieprawidłowy e-mail lub hasło.');
+        const message = error.message.toLowerCase();
+        setErrorMsg(
+          message.includes('email not confirmed')
+            ? 'Potwierdź adres e-mail, aby się zalogować. Sprawdź skrzynkę.'
+            : message.includes('rate limit')
+              ? 'Zbyt wiele prób. Odczekaj chwilę i spróbuj ponownie.'
+              : 'Nieprawidłowy e-mail lub hasło.',
+        );
         return;
       }
 

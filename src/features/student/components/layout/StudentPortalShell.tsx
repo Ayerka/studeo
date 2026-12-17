@@ -12,6 +12,7 @@ interface StudentPortalShellProps {
   plan: AccountPlan;
   view: StudentView;
   status: string;
+  statusError?: boolean;
   onNavigate: (view: StudentView) => void;
   onRefresh: () => void;
   onOpenProfile: () => void;
@@ -24,6 +25,7 @@ export const StudentPortalShell = ({
   plan,
   view,
   status,
+  statusError = false,
   onNavigate,
   onRefresh,
   onOpenProfile,
@@ -46,7 +48,7 @@ export const StudentPortalShell = ({
         onNavigate={onNavigate}
       />
 
-      <StudentPortalStatus status={status} />
+      <StudentPortalStatus status={status} error={statusError} />
 
       <main className="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 flex-1">
         {children}

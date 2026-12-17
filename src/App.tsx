@@ -1,37 +1,50 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '@/features/auth/AuthContext';
 import { useCourseProgress } from '@/features/course/hooks/useCourseProgress';
 
 import { LandingPage } from '@/features/landing/components/LandingPage';
-import { CourseApp } from '@/features/course/components/CourseApp';
-import { StudentPortal } from '@/features/student/components/StudentPortal';
-
-import { AuthModal } from '@/features/auth/components/AuthModal';
-import { AccountPage } from '@/features/auth/components/AccountPage';
 import { SyncRecoveryBanner } from '@/features/course/components/SyncRecoveryBanner';
 
 import { Toaster, toast } from '@/components/ui/toast';
 import { supabase } from '@/lib/supabase';
 
+const CourseApp = lazy(() =>
+  import('@/features/course/components/CourseApp').then((module) => ({ default: module.CourseApp })),
+);
+const StudentPortal = lazy(() =>
+  import('@/features/student/components/StudentPortal').then((module) => ({ default: module.StudentPortal })),
+);
+const AuthModal = lazy(() =>
+  import('@/features/auth/components/AuthModal').then((module) => ({ default: module.AuthModal })),
+);
+const AccountPage = lazy(() =>
+  import('@/features/auth/components/AccountPage').then((module) => ({ default: module.AccountPage })),
+);
+
+const PageLoading = () => (
+  <div className="flex min-h-[50vh] items-center justify-center p-8 text-sm text-muted-foreground">
+    Wczytywanie…
+  </div>
+);
+
 export type ActiveAppView = 'landing' | 'course' | 'student' | 'account';
+
+const appViewFromPath = (pathname: string): ActiveAppView => {
+  if (pathname.startsWith('/student')) return 'student';
+  if (pathname.startsWith('/course')) return 'course';
+  if (pathname.startsWith('/account')) return 'account';
+  return 'landing';
+};
 
 export const App: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const appViewFromPath = (pathname: string): ActiveAppView => {
-    if (pathname.startsWith('/student')) return 'student';
-    if (pathname.startsWith('/course')) return 'course';
-    if (pathname.startsWith('/account')) return 'account';
-    return 'landing';
-  };
+  const currentApp = appViewFromPath(location.pathname);
 
-  const [currentApp, setCurrentApp] = useState<ActiveAppView>(() => appViewFromPath(location.pathname));
-
-  const [courseRevision, setCourseRevision] = useState(0);
-  const [accountReturnView, setAccountReturnView] = useState<Exclude<ActiveAppView, 'account'>>('student');
+  const [accountReturnView, setAccountReturnView] = useState<'course' | 'student'>('student');
 
   const {
     user,
@@ -39,33 +52,17 @@ export const App: React.FC = () => {
     signOut,
     authModalOpen,
     authModalTab,
+    passwordRecovery,
     openAuthModal,
     closeAuthModal,
+    finishPasswordRecovery,
   } = useAuth();
-
-  useEffect(() => {
-    const savedSettings = window.localStorage.getItem('studeo-profile-settings');
-    let theme: 'light' | 'dark' | 'system' = 'system';
-    try {
-      if (savedSettings) theme = JSON.parse(savedSettings).theme ?? 'system';
-    } catch {
-      theme = 'system';
-    }
-
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const applyTheme = () => {
-      const activeTheme = theme === 'system' ? (media.matches ? 'dark' : 'light') : theme;
-      document.documentElement.classList.toggle('dark', activeTheme === 'dark');
-      document.documentElement.style.colorScheme = activeTheme;
-    };
-    applyTheme();
-    media.addEventListener('change', applyTheme);
-    return () => media.removeEventListener('change', applyTheme);
-  }, []);
 
   const {
     progress,
     learningPayload,
+    learningLoading,
+    cloudVersion,
     syncStatus,
     hasConflict,
     updateProgress,
@@ -76,22 +73,28 @@ export const App: React.FC = () => {
     retrySync,
   } = useCourseProgress(user);
 
-  // Przywracanie odpowiedniego widoku po sprawdzeniu sesji.
+  // Chronione widoki wymagają sesji; zalogowany użytkownik nie widzi landingu pod /.
   useEffect(() => {
     if (loading) return;
 
-    setCurrentApp((current) => {
-      if (user && current === 'landing') {
-        return 'student';
-      }
+    if (!user && (currentApp === 'student' || currentApp === 'account')) {
+      navigate('/', { replace: true });
+      return;
+    }
 
-      if (!user && (current === 'student' || current === 'account')) {
-        return 'landing';
-      }
+    if (user && location.pathname === '/' && !passwordRecovery) {
+      navigate('/student', { replace: true });
+      return;
+    }
 
-      return current;
-    });
-  }, [user, loading]);
+    if (
+      currentApp === 'landing' &&
+      location.pathname !== '/' &&
+      location.pathname !== ''
+    ) {
+      navigate('/', { replace: true });
+    }
+  }, [user, loading, currentApp, location.pathname, navigate, passwordRecovery]);
 
   const handleOpenStudentPortal = () => {
     if (!user) {
@@ -112,14 +115,14 @@ export const App: React.FC = () => {
       await signOut();
       navigate('/');
 
-      toast.create({
+      toast.add({
         title: 'Pomyślnie wylogowano',
         type: 'info',
       });
     } catch (error) {
       console.error('Błąd wylogowania:', error);
 
-      toast.create({
+      toast.add({
         title: 'Nie udało się wylogować',
         type: 'error',
       });
@@ -149,7 +152,8 @@ export const App: React.FC = () => {
         />
       )}
 
-      <main>
+      <Suspense fallback={<PageLoading />}>
+        <div>
         {currentApp === 'landing' && (
           <LandingPage
             onLogin={() => openAuthModal('login')}
@@ -158,9 +162,11 @@ export const App: React.FC = () => {
           />
         )}
 
-        {currentApp === 'course' && (
+        {currentApp === 'course' && (learningLoading ? (
+          <PageLoading />
+        ) : (
           <CourseApp
-            key={courseRevision}
+            key={`${user?.id ?? 'guest'}-${cloudVersion}`}
             progress={progress}
             initialSnapshot={learningPayload}
             syncStatus={syncStatus}
@@ -170,13 +176,13 @@ export const App: React.FC = () => {
             onOpenProfile={() => handleOpenProfile('course')}
             onExportProgress={downloadBackup}
             showToast={(msg) =>
-              toast.create({
+              toast.add({
                 title: msg,
                 type: 'info',
               })
             }
           />
-        )}
+        ))}
 
         {currentApp === 'student' && user && supabase && (
           <StudentPortal
@@ -197,20 +203,28 @@ export const App: React.FC = () => {
             onLogout={handleLogout}
           />
         )}
-      </main>
+        </div>
+      </Suspense>
 
-      <AuthModal
-        key={authModalOpen ? authModalTab : 'closed'}
-        open={authModalOpen}
-        initialTab={authModalTab}
-        onOpenChange={(open) => {
-          if (!open) closeAuthModal();
-        }}
-        onSuccess={() => {
-          closeAuthModal();
-          navigate('/student');
-        }}
-      />
+      <Suspense fallback={null}>
+        <AuthModal
+          key={authModalOpen ? (passwordRecovery ? 'recovery' : authModalTab) : 'closed'}
+          open={authModalOpen}
+          initialTab={authModalTab}
+          recovery={passwordRecovery}
+          onRecoveryDone={finishPasswordRecovery}
+          onOpenChange={(open) => {
+            if (!open) {
+              if (passwordRecovery) finishPasswordRecovery();
+              else closeAuthModal();
+            }
+          }}
+          onSuccess={() => {
+            closeAuthModal();
+            navigate('/student');
+          }}
+        />
+      </Suspense>
 
       <Toaster />
     </div>

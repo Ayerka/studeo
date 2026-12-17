@@ -1,8 +1,9 @@
+# Hosting statyczny: Worker generuje CSP z VITE_SUPABASE_URL w worker/headers.js.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   X-Frame-Options: DENY
   Permissions-Policy: camera=(), geolocation=(), microphone=(self)
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://kioqgerkpbgntlbavtro.supabase.co; connect-src 'self' https://kioqgerkpbgntlbavtro.supabase.co wss://kioqgerkpbgntlbavtro.supabase.co; worker-src 'self' blob:; media-src 'self' blob: https://kioqgerkpbgntlbavtro.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   Cross-Origin-Opener-Policy: same-origin

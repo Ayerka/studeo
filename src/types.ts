@@ -6,8 +6,11 @@ export interface QuizQuestion {
   why: string;
   id?: string;
   track?: number;
+  quote?: string;
+  page?: number;
   lesson?: string;
   lessonTitle?: string;
+  lessonIndex?: number;
   moduleId?: string;
   sourceTitle?: string;
 }
@@ -128,7 +131,7 @@ export interface StudentEntryPayload {
   workNotesUpdatedAt?: string | null;
   due?: string;
   status?: 'todo' | 'doing' | 'done';
-  repeat?: 'none' | 'daily' | 'weekly';
+  repeat?: 'none' | 'daily' | 'weekly' | 'monthly';
   completedAt?: string | null;
   completions?: TaskCompletion[];
   attachments?: TaskAttachment[];
@@ -147,6 +150,7 @@ export interface StudentEntryPayload {
   path?: string;
   fileRemoved?: boolean;
   cards?: FlashCard[];
+  lessonDone?: Record<number, { at: string }>;
   sections?: { title?: string; page?: number; text: string; quote?: string }[];
   questions?: QuizQuestion[];
   testAnswers?: Record<string, { selected?: number[]; correct: boolean; at: string }>;

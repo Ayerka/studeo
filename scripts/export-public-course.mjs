@@ -6,6 +6,7 @@ const vite = await createServer({ server: { middlewareMode: true }, appType: 'cu
 try {
   const courseData = await vite.ssrLoadModule('/src/data/courseData.ts');
   const course = {
+    id: 'static-od-zera-do-hakera',
     slug: 'od-zera-do-hakera',
     title: 'Od zera do hakera',
     description: 'Bezpieczeństwo IT: CIA, NIST, kryptografia, zagrożenia i ataki.',

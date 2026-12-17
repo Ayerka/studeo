@@ -52,6 +52,10 @@ export function useStudentNavigation() {
     navigate('/student/edit');
   };
 
+  const goTo = (path: string) => {
+    navigate(path);
+  };
+
   const subjectId = useMemo(() => {
     const match = location.pathname.match(/^\/student\/subject\/([^/?]+)/);
     return match ? decodeURIComponent(match[1]) : '';
@@ -62,5 +66,5 @@ export function useStudentNavigation() {
     return match ? decodeURIComponent(match[1]) : '';
   }, [location.pathname]);
 
-  return { setView, openSubject, openEntry, openEditor, subjectId, entryId, view };
+  return { setView, openSubject, openEntry, openEditor, goTo, subjectId, entryId, view };
 }

@@ -1,4 +1,4 @@
-// src/features/course/lib/security-plus.ts
+// src/data/security-plus.ts
 import type { QuizQuestion } from '@/types';
 
 export const SECURITY_PLUS: QuizQuestion[] = [

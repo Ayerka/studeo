@@ -1,6 +1,6 @@
 import React from 'react';
 import { Archive, ArrowUpRight, FileText, FolderArchive, Layers3, NotebookPen, Mic } from 'lucide-react';
-import type { StudentEntry, StudentSubject } from '../../../types';
+import type { StudentEntry, StudentSubject } from '@/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -10,6 +10,7 @@ interface StudentArchiveViewProps {
   subjects: StudentSubject[];
   onOpenEntry: (entry: StudentEntry) => void;
   onOpenSubjects: () => void;
+  onRestoreSubject: (subject: StudentSubject) => void;
 }
 
 const formatDate = (value?: string) => {
@@ -48,8 +49,10 @@ export const StudentArchiveView: React.FC<StudentArchiveViewProps> = ({
   subjects,
   onOpenEntry,
   onOpenSubjects,
+  onRestoreSubject,
 }) => {
   const subjectNames = new Map(subjects.map((subject) => [subject.id, subject.title]));
+  const archivedSubjects = subjects.filter((subject) => subject.archived);
   const archivedByType = {
     total: entries.length,
     materials: entries.filter((entry) => entry.kind === 'material').length,
@@ -102,6 +105,23 @@ export const StudentArchiveView: React.FC<StudentArchiveViewProps> = ({
           </CardContent>
         </Card>
       </div>
+
+      {archivedSubjects.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="text-lg font-semibold">Zarchiwizowane przedmioty</h2>
+          <div className="divide-y rounded-lg border bg-card">
+            {archivedSubjects.map((subject) => (
+              <div key={subject.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{subject.title}</p>
+                  <p className="text-xs text-muted-foreground">Wpisy pozostają zachowane</p>
+                </div>
+                <Button variant="outline" size="sm" onClick={() => onRestoreSubject(subject)} type="button">Przywróć</Button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {entries.length === 0 ? (
         <Card className="gap-3 border-dashed py-8 text-center shadow-none">

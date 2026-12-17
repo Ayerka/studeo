@@ -1,4 +1,4 @@
-// Generated from worker/study.js; authenticated requests only.
+// Studeo AI handlers (study, task help, OCR); authenticated requests only.
 const SUPABASE=Deno.env.get('SUPABASE_URL')?.replace(/\/+$/,'')||'';
 const PUBLIC_KEY=Deno.env.get('SUPABASE_PUBLISHABLE_KEY')||Deno.env.get('SUPABASE_ANON_KEY')||'';
 const obj=properties=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false});

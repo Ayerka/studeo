@@ -1,6 +1,6 @@
-// src/components/CourseSidebar.tsx
+// src/features/course/components/CourseSidebar.tsx
 import React from 'react';
-import { LESSONS } from '../../../data/courseData';
+import type { Lesson } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -30,6 +30,7 @@ interface CourseSidebarProps {
   open: boolean;
   view: CourseView;
   lessonId: string | null;
+  lessons: Lesson[];
   doneLessonIds: string[];
   syncStatus: string;
   onClose: () => void;
@@ -39,17 +40,11 @@ interface CourseSidebarProps {
   onExportProgress: () => void;
 }
 
-const tracks = [
-  { id: 1, title: 'Wykład 1 · Podstawy' },
-  { id: 2, title: 'Wykład 2 · Kryptografia' },
-  { id: 3, title: 'Wykład 3 · Aktorzy zagrożeń' },
-  { id: 4, title: 'Wykład 4 · Malware i ataki' },
-];
-
 export const CourseSidebar: React.FC<CourseSidebarProps> = ({
   open,
   view,
   lessonId,
+  lessons,
   doneLessonIds,
   syncStatus,
   onClose,
@@ -57,16 +52,24 @@ export const CourseSidebar: React.FC<CourseSidebarProps> = ({
   onOpenStudentPortal,
   onOpenProfile,
   onExportProgress,
-}) => (
+}) => {
+  const tracks = [...new Set(lessons.map((lesson) => lesson.track))]
+    .sort((a, b) => a - b)
+    .map((id) => ({ id, title: `Wykład ${id}` }));
+
+  return (
   <>
     {open && (
-      <div
+      <button
+        type="button"
+        aria-label="Zamknij menu"
         className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs md:hidden"
         onClick={onClose}
       />
     )}
     <aside
-      className={`fixed inset-y-0 left-0 z-50 w-72 bg-sidebar text-sidebar-foreground border-r border-sidebar-border flex flex-col p-4 shrink-0 transition-transform md:static md:translate-x-0 ${
+      aria-label="Menu kursu"
+      className={`print:hidden fixed inset-y-0 left-0 z-50 w-72 bg-sidebar text-sidebar-foreground border-r border-sidebar-border flex flex-col p-4 shrink-0 transition-transform md:static md:translate-x-0 ${
         open ? 'translate-x-0' : '-translate-x-full'
       }`}
     >
@@ -107,6 +110,7 @@ export const CourseSidebar: React.FC<CourseSidebarProps> = ({
           variant={view === 'home' ? 'secondary' : 'ghost'}
           size="sm"
           className="w-full justify-start gap-2"
+          aria-current={view === 'home' ? 'page' : undefined}
           onClick={() => onNavigate('home')}
         >
           <HomeIcon className="size-4" /> Pulpit
@@ -121,7 +125,7 @@ export const CourseSidebar: React.FC<CourseSidebarProps> = ({
             <BookOpenIcon className="size-4" /> Lekcje
           </span>
           <Badge variant="outline" className="text-xs">
-            {LESSONS.length}
+            {lessons.length}
           </Badge>
         </Button>
         <Button
@@ -154,7 +158,7 @@ export const CourseSidebar: React.FC<CourseSidebarProps> = ({
             <div className="text-[11px] font-bold uppercase tracking-wider text-sidebar-foreground/50 px-2 pt-4 pb-1">
               {track.title}
             </div>
-            {LESSONS.filter((l) => l.track === track.id).map((lesson) => {
+            {lessons.filter((lesson) => lesson.track === track.id).map((lesson) => {
               const isCurrent = lessonId === lesson.id && view === 'lesson';
               const isDone = doneLessonIds.includes(lesson.id);
               return (
@@ -192,4 +196,5 @@ export const CourseSidebar: React.FC<CourseSidebarProps> = ({
       </div>
     </aside>
   </>
-);
+  );
+};

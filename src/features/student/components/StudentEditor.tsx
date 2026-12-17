@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { StudentEntry, StudentSubject } from '../../../types';
+import type { StudentEntry, StudentSubject } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Mic, Square, ArrowLeft } from 'lucide-react';
+import { dateKey } from '@/lib/date';
 
 export type StudentEditorKind =
   | 'subject'
@@ -101,7 +102,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
   );
 
   const [date, setDate] = useState(
-    entry?.payload.date || new Date().toISOString().slice(0, 10),
+    entry?.payload.date || dateKey(),
   );
 
   const [until, setUntil] = useState(entry?.payload.until || '');
@@ -129,9 +130,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
   );
 
   const [cards, setCards] = useState(
-    typeof entry?.payload.cards === 'string'
-      ? entry.payload.cards
-      : '',
+    (entry?.payload.cards || []).map((card) => `${card.front} | ${card.back}`).join('\n'),
   );
 
   const [makeCourse, setMakeCourse] = useState(
@@ -148,6 +147,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const recordingTimerRef = useRef<number | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const sourceFilesRef = useRef<HTMLInputElement>(null);
   const submissionFilesRef = useRef<HTMLInputElement>(null);
@@ -161,6 +161,13 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
     }
   };
 
+  const clearRecordingTimer = () => {
+    if (recordingTimerRef.current !== null) {
+      window.clearTimeout(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+  };
+
   useEffect(() => {
     return () => {
       const recorder = recorderRef.current;
@@ -169,6 +176,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
         recorder.onstop = null;
         recorder.stop();
       }
+      clearRecordingTimer();
 
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -209,6 +217,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
       };
 
       recorder.onstop = () => {
+        clearRecordingTimer();
         const blob = new Blob(chunks, {
           type: recorder.mimeType || 'audio/webm',
         });
@@ -224,6 +233,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
       };
 
       recorder.onerror = () => {
+        clearRecordingTimer();
         setRecordingError('Wystąpił błąd podczas nagrywania.');
         setRecording(false);
         stream.getTracks().forEach((track) => track.stop());
@@ -233,6 +243,11 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
       recorder.start();
       setRecording(true);
       setRecordingBlob(null);
+      clearRecordingTimer();
+      recordingTimerRef.current = window.setTimeout(() => {
+        setRecordingError('Nagranie zatrzymane po 5 minutach. Krótsze notatki głosowe są łatwiejsze w odsłuchu.');
+        stopRecording();
+      }, 5 * 60 * 1000);
     } catch {
       setRecordingError(
         'Nie udało się uzyskać dostępu do mikrofonu. Sprawdź uprawnienia przeglądarki.',
@@ -332,6 +347,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
                 </label>
 
                 <select
+                  aria-label="Przedmiot"
                   className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
                   value={selectedSubject}
                   onChange={(event) =>
@@ -357,6 +373,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
               </label>
 
               <Input
+                aria-label={kind === 'subject' ? 'Nazwa przedmiotu' : 'Tytuł'}
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
                 placeholder="Wpisz nazwę…"
@@ -373,6 +390,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
                   </label>
 
                   <textarea
+                    aria-label="Treść notatki"
                     className="min-h-[160px] w-full rounded-lg border border-input bg-background p-3 text-sm"
                     value={text}
                     onChange={(event) => setText(event.target.value)}
@@ -387,6 +405,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
                   </label>
 
                   <textarea
+                    aria-label="Dodatkowe uwagi"
                     className="min-h-[90px] w-full rounded-lg border border-input bg-background p-3 text-sm"
                     value={workNotes}
                     onChange={(event) => setWorkNotes(event.target.value)}
@@ -403,6 +422,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
                     Tekst źródłowy (opcjonalnie)
                   </label>
                   <textarea
+                    aria-label="Tekst źródłowy"
                     className="min-h-[140px] w-full rounded-lg border border-input bg-background p-3 text-sm"
                     value={text}
                     onChange={(event) => setText(event.target.value)}
@@ -412,13 +432,14 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-foreground/80">
-                    Plik (PDF, TXT, MD lub grafika)
+                    Plik (PDF, TXT lub MD)
                   </label>
 
                   <input
                     ref={fileRef}
                     type="file"
-                    accept=".pdf,.txt,.md,.png,.jpg,.jpeg"
+                    aria-label="Plik materiału"
+                    accept=".pdf,.txt,.md"
                     className="block w-full text-xs"
                     disabled={busy}
                   />
@@ -430,6 +451,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
                   </label>
 
                   <Input
+                    aria-label="Zakres stron PDF"
                     value={pdfPageRange}
                     onChange={(event) =>
                       setPdfPageRange(event.target.value)
@@ -455,7 +477,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
 
             {kind === 'task' && (
               <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-3 sm:grid-cols-3">
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-foreground/80">
                       Termin
@@ -463,6 +485,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
 
                     <Input
                       type="date"
+                      aria-label="Termin zadania"
                       value={due}
                       onChange={(event) => setDue(event.target.value)}
                       disabled={busy}
@@ -475,6 +498,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
                     </label>
 
                     <select
+                      aria-label="Status zadania"
                       className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
                       value={status}
                       onChange={(event) => setStatus(event.target.value)}
@@ -485,6 +509,25 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
                       <option value="done">Gotowe</option>
                     </select>
                   </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-foreground/80">
+                      Powtarzanie
+                    </label>
+
+                    <select
+                      aria-label="Powtarzanie zadania"
+                      className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                      value={repeat}
+                      onChange={(event) => setRepeat(event.target.value)}
+                      disabled={busy}
+                    >
+                      <option value="none">Bez powtarzania</option>
+                      <option value="daily">Codziennie</option>
+                      <option value="weekly">Co tydzień</option>
+                      <option value="monthly">Co miesiąc</option>
+                    </select>
+                  </div>
                 </div>
 
                 <div className="space-y-1.5">
@@ -493,6 +536,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
                   </label>
 
                   <textarea
+                    aria-label="Opis zadania"
                     className="min-h-[100px] w-full rounded-lg border border-input bg-background p-3 text-sm"
                     value={description}
                     onChange={(event) =>
@@ -508,6 +552,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
                     <input
                       ref={sourceFilesRef}
                       type="file"
+                      aria-label="Materiały do zadania"
                       multiple
                       accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.md,.csv,.png,.jpg,.jpeg"
                       className="block w-full pt-1 text-xs font-normal"
@@ -519,6 +564,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
                     <input
                       ref={submissionFilesRef}
                       type="file"
+                      aria-label="Rozwiązane pliki"
                       multiple
                       accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.md,.csv,.png,.jpg,.jpeg"
                       className="block w-full pt-1 text-xs font-normal"
@@ -539,6 +585,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
 
                     <Input
                       type="date"
+                      aria-label="Data rozpoczęcia zajęć"
                       value={date}
                       onChange={(event) => setDate(event.target.value)}
                       required
@@ -553,9 +600,10 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
 
                     <Input
                       type="date"
+                      aria-label="Powtarzaj zajęcia do"
                       value={until}
                       onChange={(event) => setUntil(event.target.value)}
-                      disabled={busy}
+                      disabled={busy || !weekly}
                     />
                   </div>
 
@@ -566,6 +614,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
 
                     <Input
                       type="time"
+                      aria-label="Godzina rozpoczęcia"
                       value={start}
                       onChange={(event) => setStart(event.target.value)}
                       required
@@ -580,6 +629,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
 
                     <Input
                       type="time"
+                      aria-label="Godzina zakończenia"
                       value={end}
                       onChange={(event) => setEnd(event.target.value)}
                       required
@@ -590,31 +640,19 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-foreground/80">
-                    Powtarzanie
+                    Dotyczy zajęć powtarzalnych
                   </label>
 
-                  <select
-                    className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
-                    value={repeat}
-                    onChange={(event) => setRepeat(event.target.value)}
-                    disabled={busy}
-                  >
-                    <option value="none">Bez powtarzania</option>
-                    <option value="daily">Codziennie</option>
-                    <option value="weekly">Co tydzień</option>
-                    <option value="monthly">Co miesiąc</option>
-                  </select>
+                  <label className="flex cursor-pointer items-center gap-2 pt-2 text-xs font-medium">
+                    <input
+                      type="checkbox"
+                      checked={weekly}
+                      onChange={(event) => setWeekly(event.target.checked)}
+                      disabled={busy}
+                    />
+                    Zajęcia odbywają się co tydzień
+                  </label>
                 </div>
-
-                <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
-                  <input
-                    type="checkbox"
-                    checked={weekly}
-                    onChange={(event) => setWeekly(event.target.checked)}
-                    disabled={busy}
-                  />
-                  Zajęcia odbywają się co tydzień
-                </label>
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-foreground/80">
@@ -622,6 +660,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
                   </label>
 
                   <Input
+                    aria-label="Budynek"
                     value={building}
                     onChange={(event) => setBuilding(event.target.value)}
                     disabled={busy}
@@ -635,6 +674,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
                     </label>
 
                     <Input
+                      aria-label="Sala"
                       value={room}
                       onChange={(event) => setRoom(event.target.value)}
                       disabled={busy}
@@ -647,6 +687,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
                     </label>
 
                     <Input
+                      aria-label="Adres"
                       value={address}
                       onChange={(event) => setAddress(event.target.value)}
                       disabled={busy}
@@ -660,6 +701,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
                   </label>
 
                   <textarea
+                    aria-label="Opis zajęć"
                     className="min-h-[90px] w-full rounded-lg border border-input bg-background p-3 text-sm"
                     value={description}
                     onChange={(event) =>
@@ -674,7 +716,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
             {kind === 'audio' && (
               <div className="space-y-3 rounded-xl border bg-muted/20 p-4 text-center">
                 <p className="text-xs text-muted-foreground">
-                  Nagraj notatkę głosową.
+                  Nagraj notatkę głosową (maksymalnie 5 minut).
                 </p>
 
                 <div className="flex justify-center gap-2">
@@ -736,6 +778,7 @@ export const StudentEditor: React.FC<StudentEditorProps> = ({
                 </label>
 
                 <textarea
+                  aria-label="Fiszki: pytanie i odpowiedź"
                   className="min-h-[160px] w-full rounded-lg border border-input bg-background p-3 font-mono text-sm"
                   placeholder="Co oznacza CIA? | Poufność, integralność, dostępność"
                   value={cards}

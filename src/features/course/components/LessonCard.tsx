@@ -1,5 +1,5 @@
 import React from 'react';
-import type { Lesson } from '../../../types';
+import type { Lesson } from '@/types';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { ArrowRight, Check } from 'lucide-react';
@@ -12,10 +12,19 @@ interface LessonCardProps {
 
 export const LessonCard: React.FC<LessonCardProps> = ({ lesson, completed, onOpen }) => (
   <Card
-    className={`cursor-pointer transition-all hover:-translate-y-1 hover:shadow-md ${
+    role="button"
+    tabIndex={0}
+    aria-label={`Otwórz lekcję: ${lesson.title}`}
+    className={`cursor-pointer transition-all hover:-translate-y-1 hover:shadow-md focus-visible:ring-3 focus-visible:ring-ring/50 ${
       completed ? 'border-emerald-500/30 bg-emerald-500/5' : 'hover:border-primary/40'
     }`}
     onClick={() => onOpen(lesson.id)}
+    onKeyDown={(event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        onOpen(lesson.id);
+      }
+    }}
   >
     <CardHeader className="space-y-3">
       <div className="flex items-center justify-between gap-2">

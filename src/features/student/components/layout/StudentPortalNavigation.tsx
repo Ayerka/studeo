@@ -8,7 +8,8 @@ import {
   Calendar,
   FileText,
   Archive,
-  Library,
+  GraduationCap,
+  Compass,
 } from 'lucide-react';
 
 import type { StudentView } from '../../types';
@@ -25,8 +26,8 @@ const navigation: {
 }[] = [
   { id: 'home', label: 'Pulpit', icon: Home },
   { id: 'subjects', label: 'Przedmioty', icon: BookOpen },
-  { id: 'library', label: 'Biblioteka kursów', icon: Library },
-  { id: 'courses', label: 'Dostępne kursy', icon: Library },
+  { id: 'library', label: 'Biblioteka kursów', icon: GraduationCap },
+  { id: 'courses', label: 'Dostępne kursy', icon: Compass },
   { id: 'reviews', label: 'Powtórki', icon: Layers },
   { id: 'tasks', label: 'Do zrobienia', icon: CheckSquare },
   { id: 'calendar', label: 'Kalendarz', icon: Calendar },

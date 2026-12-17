@@ -17,7 +17,10 @@ export const SyncRecoveryBanner: React.FC<SyncRecoveryBannerProps> = ({
   onRetrySync,
   onReloadCloud,
 }) => {
-  if (syncStatus !== 'Nie zapisano postępu' && syncStatus !== 'Konflikt zapisu na innym urządzeniu') {
+  const isConflict = hasConflict || syncStatus === 'Konflikt zapisu na innym urządzeniu';
+  const isSaveError = syncStatus === 'Nie zapisano postępu' || syncStatus === 'Nie potwierdzono zapisu postępu';
+  const isLoadError = syncStatus === 'Nie udało się wczytać konta';
+  if (!isConflict && !isSaveError && !isLoadError) {
     return null;
   }
 
@@ -29,9 +32,11 @@ export const SyncRecoveryBanner: React.FC<SyncRecoveryBannerProps> = ({
       <div className="flex items-center gap-2 text-sm font-medium">
         <AlertTriangleIcon className="size-5 shrink-0 text-amber-600 dark:text-amber-400" />
         <span>
-          {syncStatus === 'Nie zapisano postępu'
-            ? 'Postęp nie został zsynchronizowany z chmurą.'
-            : 'Wykryto nowsze postępy zapisane na innym urządzeniu.'}
+          {isLoadError
+            ? 'Nie udało się wczytać danych z chmury.'
+            : isSaveError
+              ? 'Postęp nie został zsynchronizowany z chmurą.'
+              : 'Wykryto nowsze postępy zapisane na innym urządzeniu.'}
         </span>
       </div>
 
@@ -39,13 +44,13 @@ export const SyncRecoveryBanner: React.FC<SyncRecoveryBannerProps> = ({
         <Button variant="outline" size="sm" onClick={onDownloadBackup}>
           Kopia zmian (JSON)
         </Button>
-        {syncStatus === 'Nie zapisano postępu' ? (
+        {isSaveError ? (
           <Button size="sm" onClick={onRetrySync}>
             Ponów zapis
           </Button>
         ) : (
-          <Button variant="destructive" size="sm" onClick={onReloadCloud}>
-            Wczytaj z chmury
+          <Button variant={isLoadError ? 'default' : 'destructive'} size="sm" onClick={onReloadCloud}>
+            {isLoadError ? 'Wczytaj ponownie' : 'Wczytaj z chmury'}
           </Button>
         )}
       </div>

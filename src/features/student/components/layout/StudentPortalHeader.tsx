@@ -34,7 +34,7 @@ export const StudentPortalHeader = ({
     plan.key === 'unknown'
       ? 'Plan niedostępny'
       : plan.key === 'free'
-        ? 'Basic · Zobacz Premium'
+        ? 'Basic · Zobacz plan'
         : '✦ Masz Premium';
 
   return (

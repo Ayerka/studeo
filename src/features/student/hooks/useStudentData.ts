@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { createStudentStore, FALLBACK_PLAN, normalizePlan } from '../lib/student-model';
 import { recordStudyDay } from '../lib/student-stats';
@@ -26,8 +26,10 @@ export function useStudentData(client: SupabaseClient, user: User) {
   const storeRef = useRef(createStudentStore(client));
   const ownerRef = useRef(user.id);
   const [state, setState] = useState<StudentDataState>(EMPTY_STATE);
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
-  const load = async (): Promise<StudentEntry[]> => {
+  const load = useCallback(async (): Promise<StudentEntry[]> => {
     const owner = user.id;
     storeRef.current.setOwner(owner);
     setState((current) => ({ ...current, loading: true, error: '', status: 'Wczytuję Twoje dane…' }));
@@ -37,8 +39,8 @@ export function useStudentData(client: SupabaseClient, user: User) {
         storeRef.current.list('student_entries'),
         client.rpc('my_plan'),
       ]);
-        if (ownerRef.current !== owner) return [];
-      setState({
+      if (ownerRef.current !== owner) return [];
+      const nextState = {
         subjects,
         entries,
         plan: planResult.error
@@ -47,34 +49,37 @@ export function useStudentData(client: SupabaseClient, user: User) {
         loading: false,
         error: '',
         status: '✓ Zsynchronizowano z kontem',
-      });
+      };
+      stateRef.current = nextState;
+      setState(nextState);
       return entries;
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Nie udało się wczytać panelu.';
       if (ownerRef.current !== owner) return [];
-        setState((current) => ({
+      setState((current) => ({
         ...current,
         loading: false,
         error: message,
-        status: 'Nie udało się wczytać danych',
+        status: message,
       }));
       throw error;
     }
-  };
+  }, [client, user.id]);
 
   useEffect(() => {
     ownerRef.current = user.id;
     storeRef.current.setOwner(user.id);
+    stateRef.current = EMPTY_STATE;
     setState(EMPTY_STATE);
-    void load();
+    void load().catch(() => undefined);
     return () => {
       ownerRef.current = '';
       storeRef.current.setOwner(null);
     };
-  }, [client, user.id]);
+  }, [user.id, load]);
 
   const saveSubject = async (input: Partial<StudentSubject>) => {
-    const previous = state.subjects.find((subject) => subject.id === input.id);
+    const previous = stateRef.current.subjects.find((subject) => subject.id === input.id);
     const saved = await storeRef.current.save('student_subjects', {
       ...previous,
       ...input,
@@ -83,16 +88,18 @@ export function useStudentData(client: SupabaseClient, user: User) {
       title: String(input.title || 'Nowy przedmiot').trim(),
       created_at: input.created_at || new Date().toISOString(),
     });
+    const subjects = [...stateRef.current.subjects.filter((subject) => subject.id !== saved.id), saved];
+    stateRef.current = { ...stateRef.current, subjects, status: '✓ Zapisano na Twoim koncie' };
     setState((current) => ({
       ...current,
-      subjects: [...current.subjects.filter((subject) => subject.id !== saved.id), saved],
+      subjects,
       status: '✓ Zapisano na Twoim koncie',
     }));
     return saved as StudentSubject;
   };
 
   const saveEntry = async (input: Partial<StudentEntry>) => {
-    const previous = state.entries.find((entry) => entry.id === input.id);
+    const previous = stateRef.current.entries.find((entry) => entry.id === input.id);
     let next: Partial<StudentEntry> = {
       ...previous,
       ...input,
@@ -106,9 +113,11 @@ export function useStudentData(client: SupabaseClient, user: User) {
     };
     next = recordStudyDay(previous, next);
     const saved = await storeRef.current.save('student_entries', next);
+    const entries = [...stateRef.current.entries.filter((entry) => entry.id !== saved.id), saved];
+    stateRef.current = { ...stateRef.current, entries, status: '✓ Zapisano na Twoim koncie' };
     setState((current) => ({
       ...current,
-      entries: [...current.entries.filter((entry) => entry.id !== saved.id), saved],
+      entries,
       status: '✓ Zapisano na Twoim koncie',
     }));
     return saved as StudentEntry;
@@ -126,41 +135,53 @@ export function useStudentData(client: SupabaseClient, user: User) {
       typeof entry?.id === 'string' && subjectIds.has(entry.subject_id) &&
       ['material', 'note', 'event', 'task', 'deck', 'audio'].includes(entry.kind) &&
       Boolean(entry.payload) && typeof entry.payload === 'object' && !Array.isArray(entry.payload));
+    const tooLarge = validEntries.find((entry) =>
+      new TextEncoder().encode(JSON.stringify(entry.payload)).length > 500_000);
+    if (tooLarge) {
+      throw new Error(`Wpis „${String(tooLarge.title || 'bez tytułu')}” jest za duży (limit 512 KB).`);
+    }
     for (const entry of validEntries) entryIds.set(entry.id, crypto.randomUUID());
 
-    for (const subject of validSubjects) {
-      await storeRef.current.save('student_subjects', {
-        id: subjectIds.get(subject.id),
-        user_id: user.id,
-        title: subject.title.slice(0, 120),
-        archived: Boolean(subject.archived),
-        created_at: subject.created_at || new Date().toISOString(),
-      });
-    }
-    for (const entry of validEntries) {
-      const payload = { ...entry.payload };
-      delete payload.path;
-      if (entry.kind === 'material' && entry.payload.path) payload.fileRemoved = true;
-      if (Array.isArray(payload.attachments)) payload.attachments = [];
-      if (payload.sourceId) payload.sourceId = entryIds.get(payload.sourceId) || payload.sourceId;
-      if (payload.courseSnapshot) {
-        payload.courseSnapshot = {
-          ...payload.courseSnapshot,
-          sourceId: entryIds.get(payload.courseSnapshot.sourceId) || payload.courseSnapshot.sourceId,
-        };
+    try {
+      for (const subject of validSubjects) {
+        await storeRef.current.save('student_subjects', {
+          id: subjectIds.get(subject.id),
+          user_id: user.id,
+          title: subject.title.slice(0, 120),
+          archived: Boolean(subject.archived),
+          created_at: typeof subject.created_at === 'string' ? subject.created_at : new Date().toISOString(),
+        });
       }
-      await storeRef.current.save('student_entries', {
-        id: entryIds.get(entry.id),
-        user_id: user.id,
-        subject_id: subjectIds.get(entry.subject_id),
-        kind: entry.kind,
-        title: entry.title.slice(0, 120),
-        payload,
-        archived: Boolean(entry.archived),
-        created_at: entry.created_at || new Date().toISOString(),
-      });
+      for (const entry of validEntries) {
+        const payload = { ...entry.payload };
+        delete payload.path;
+        if (entry.kind === 'material' && entry.payload.path) payload.fileRemoved = true;
+        if (Array.isArray(payload.attachments)) payload.attachments = [];
+        if (payload.sourceId) payload.sourceId = entryIds.get(payload.sourceId) || payload.sourceId;
+        if (payload.courseSnapshot && typeof payload.courseSnapshot === 'object' && !Array.isArray(payload.courseSnapshot)) {
+          payload.courseSnapshot = {
+            ...payload.courseSnapshot,
+            sourceId: entryIds.get(payload.courseSnapshot.sourceId) || payload.courseSnapshot.sourceId,
+          };
+        } else {
+          delete payload.courseSnapshot;
+        }
+        await storeRef.current.save('student_entries', {
+          id: entryIds.get(entry.id),
+          user_id: user.id,
+          subject_id: subjectIds.get(entry.subject_id),
+          kind: entry.kind,
+          title: String(entry.title || 'Wpis').slice(0, 120),
+          payload,
+          archived: Boolean(entry.archived),
+          created_at: typeof entry.created_at === 'string' ? entry.created_at : new Date().toISOString(),
+        });
+      }
+    } finally {
+      // Nawet przy częściowym błędzie pokazujemy to, co udało się przywrócić.
+      await load().catch(() => undefined);
     }
-    await load();
+
     return { subjects: validSubjects.length, entries: validEntries.length };
   };
 

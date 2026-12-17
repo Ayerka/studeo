@@ -1,3 +1,7 @@
+# Studeo — dokumentacja wdrożenia bety
+
+> **Dokument historyczny.** Opisuje stan z 26–28.10.2026. Limity i funkcje zmieniały się później; aktualne wartości są w migracjach `supabase/migrations/` i w `docs/PLANS.md`, a architektura w `docs/REACT-MIGRATION.md`.
+
 ## Limit AI w becie (stan na 28.10.2026)
 
 Wszystkie konta mają Premium w becie. AI jest ograniczone ze względów bezpieczeństwa i kosztów: 100 użyć na konto na dobę UTC (migracja 011) oraz globalny limit 1000 na dobę (`app_settings`). Limity zmienia się w bazie (`plans`, `app_settings`). Ta zmiana zastępuje zapisy poniżej o braku dziennego limitu AI i o limicie 3 prób.
@@ -10,7 +14,7 @@ Wszystkie obecne i nowe konta otrzymują Premium bez opłat. Migracja 007 znosi 
 
 Każde konto nadal ma Premium w becie. Migracja 008 dodaje tabele `plans` i `account_plans`, funkcję `my_plan()` oraz plan domyślny `premium_beta`, który zachowuje dzisiejsze zachowanie (bez limitu przedmiotów i AI, plik do 20 MB). Gotowe, ale nieprzypisane plany: `free` (5 przedmiotów, 3 próby AI dziennie — wartości robocze do zatwierdzenia) i `premium`. Limity AI i przedmiotów są egzekwowane w bazie na podstawie planu; limit miejsca (`storage_bytes`) jest tylko zapisany w konfiguracji i jeszcze nieegzekwowany. Pliki 500 MB nadal wymagają osobnego przepływu wysyłania. Użytkownik nie może zmienić planu z przeglądarki; przypisania wykonuje wyłącznie serwer (migracja lub webhook płatności). Przełączenie wszystkich kont na `free` to zmiana planu domyślnego, a nie zmiana kodu. Migrację uruchamiaj osobnym krokiem po sprawdzeniu historii migracji (w repozytorium brak pliku 006).
 
-# Studeo — wdrożenie bety z biznesplanu z 26.10.2026
+## Kontekst wdrożenia bety z biznesplanu z 26.10.2026
 
 Decyzja właścicielki: bezpłatna beta, Premium później. Aktualizujemy istniejącą stronę; URL i projekt Supabase pozostają bez zmian. „Od zera do hakera” pozostaje kursem w bibliotece. Konto nie otrzymuje przedmiotów innego użytkownika.
 

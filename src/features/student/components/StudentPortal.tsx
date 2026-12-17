@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import {
   completeTask,
@@ -7,10 +7,11 @@ import {
   reviewCard,
   validateEvent,
 } from '../lib/student-model';
-import type { ProgressState, StudentEntry, StudentSubject } from '../../../types';
+import type { ProgressState, StudentEntry, StudentSubject } from '@/types';
 import { useStudentData } from '../hooks/useStudentData';
 import { useStudentNavigation } from '../hooks/useStudentNavigation';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { StudentDashboard } from './StudentDashboard';
 import { StudentSubjectsView } from './StudentSubjectsView';
 import { StudentTasksView, type StudentTaskStatus } from './StudentTasksView';
@@ -32,9 +33,11 @@ import { StudentReviewsView } from './StudentReviewsView';
 import { StudentCalendarView } from './StudentCalendarView';
 import { StudentNotesView } from './StudentNotesView';
 import { StudentArchiveView } from './StudentArchiveView';
+import { StudentPlanView } from './StudentPlanView';
 import { AvailableCoursesView } from './AvailableCoursesView';
 import { StudentCourseLibraryView } from './StudentCourseLibraryView';
 import type { PublicCourse } from '@/types';
+import { dateKey } from '@/lib/date';
 
 interface StudentPortalProps {
   client: SupabaseClient;
@@ -45,7 +48,7 @@ interface StudentPortalProps {
   onLogout: () => Promise<void>;
   onEntriesChange?: (entries: StudentEntry[]) => void;
   courseState?: Record<string, unknown>;
-  onImportCourse?: (backup: Record<string, any>) => void;
+  onImportCourse?: (backup: Record<string, unknown>) => void;
 }
 
 export const StudentPortal: React.FC<StudentPortalProps> = ({
@@ -69,19 +72,18 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   const selectedEntryId = navigation.entryId;
   const [subjectSection, setSubjectSection] = useState<StudentSubjectSection>('course');
   const [reviewStartCardId, setReviewStartCardId] = useState<string | null>(null);
-  const [entryReturnView, setEntryReturnView] = useState<StudentView>('subject');
+  const [entryReturnPath, setEntryReturnPath] = useState('/student/subjects');
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
 
   const [editorKind, setEditorKind] = useState<StudentEditorKind | null>(null);
   const [editingEntry, setEditingEntry] = useState<StudentEntry | null>(null);
   const [editingSubject, setEditingSubject] = useState<StudentSubject | null>(null);
-  const [editorReturnView, setEditorReturnView] = useState<StudentView>('home');
+  const [editorReturnPath, setEditorReturnPath] = useState('/student');
 
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [messageError, setMessageError] = useState(false);
   const [autoBuildCourse, setAutoBuildCourse] = useState(false);
-  const backupFileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     onEntriesChange?.(data.entries);
@@ -119,6 +121,12 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     setMessageError(isError);
   };
 
+  useEffect(() => {
+    if (!message || busy) return;
+    const timer = window.setTimeout(() => setMessage(''), messageError ? 10_000 : 5_000);
+    return () => window.clearTimeout(timer);
+  }, [message, messageError, busy]);
+
   const run = async (operation: () => Promise<void>) => {
     if (busy) return;
 
@@ -145,6 +153,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
 
   const openSubject = (id: string) => {
     setSubjectSection('course');
+    setAutoBuildCourse(false);
     clearEditor();
     navigation.openSubject(id);
 
@@ -163,14 +172,14 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
 
     setEditingEntry(entry);
     setEditingSubject(subject);
-    setEditorReturnView(view);
+    setEditorReturnPath(window.location.pathname);
     setEditorKind(kind);
     navigation.openEditor();
   };
 
   const cancelEditor = () => {
     clearEditor();
-    setView(editorReturnView);
+    navigation.goTo(editorReturnPath);
   };
 
   const updateTaskStatus = (
@@ -216,7 +225,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
         throw new Error('Wybierz przedmiot.');
       }
 
-      let payload: StudentEntry['payload'] = { ...(editingEntry?.payload ?? {}) };
+      let payload: StudentEntry['payload'] = { ...editingEntry?.payload };
 
       if (editorKind === 'note') {
         payload = { ...payload, text: values.text, workNotes: values.workNotes };
@@ -230,6 +239,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
           address: values.address,
           room: values.room,
           building: values.building,
+          description: values.description,
         });
       } else if (editorKind === 'task') {
         const pending = [
@@ -260,7 +270,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
             ? new Date().toISOString()
             : editingEntry?.payload.workNotesUpdatedAt,
           due: values.due,
-          repeat: values.repeat as 'none' | 'daily' | 'weekly',
+          repeat: values.repeat as 'none' | 'daily' | 'weekly' | 'monthly',
           status: values.status as 'todo' | 'doing' | 'done',
           completedAt: values.status === 'done'
             ? editingEntry?.payload.completedAt || new Date().toISOString()
@@ -271,9 +281,25 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
           payload = completeTask(payload);
         }
       } else if (editorKind === 'deck') {
-        payload = { cards: parseManualCards(values.cards), sections: [], method: 'manual' };
+        const existingCards = editingEntry?.payload.cards ?? [];
+        const parsed = parseManualCards(values.cards);
+        if (!parsed.length) {
+          throw new Error('Dodaj co najmniej jedną fiszkę w formacie: pytanie | odpowiedź.');
+        }
+        payload = {
+          ...payload,
+          cards: parsed.map((card) => {
+            const previous = existingCards.find((item) => item.front === card.front && item.back === card.back);
+            return previous ? { ...previous, ...card, id: previous.id } : card;
+          }),
+          sections: editingEntry?.payload.sections ?? [],
+          method: editingEntry?.payload.method === 'ai' ? 'ai' : 'manual',
+        };
       } else if (editorKind === 'material') {
-        const { readMaterial } = await import('../lib/student-files.js');
+        const { readMaterial } = await import('../lib/student-files');
+        if (values.file && !/\.(pdf|txt|md)$/i.test(values.file.name)) {
+          throw new Error('Obsługiwane są pliki PDF, TXT i MD.');
+        }
         if (values.pdfPageRange && (!values.file || !/\.pdf$/i.test(values.file.name) || values.text.trim())) {
           throw new Error('Zakres stron wymaga wybranego pliku PDF.');
         }
@@ -317,23 +343,42 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
 
       clearEditor();
       navigation.openSubject(values.subjectId);
+      if (editorKind === 'material' && values.makeCourse) setAutoBuildCourse(true);
+      notify('Wpis został zapisany.');
     });
   };
 
   const handleNavigate = (nextView: StudentView) => {
     clearEditor();
+    if (nextView !== 'subject') setAutoBuildCourse(false);
     setView(nextView);
   };
 
-  const openEntry = (entry: StudentEntry, cardId?: string, returnView: StudentView = 'subject') => {
+  const openEntry = (entry: StudentEntry, cardId?: string) => {
     setReviewStartCardId(cardId || null);
-    setEntryReturnView(returnView);
+    setEntryReturnPath(window.location.pathname);
     navigation.openEntry(entry.id);
+  };
+
+  const archiveSubject = async (subject: StudentSubject) => {
+    if (!window.confirm(`Zarchiwizować przedmiot „${subject.title}”? Wpisy pozostaną w archiwum.`)) return;
+    await run(async () => {
+      await data.saveSubject({ ...subject, archived: true });
+      handleNavigate('subjects');
+      notify('Przedmiot przeniesiono do archiwum.');
+    });
+  };
+
+  const restoreSubject = async (subject: StudentSubject) => {
+    await run(async () => {
+      await data.saveSubject({ ...subject, archived: false });
+      notify('Przedmiot przywrócono z archiwum.');
+    });
   };
 
   const downloadFile = async (path: string, name: string) => {
     const { data: file, error } = await client.storage.from('student-private').download(path);
-    if (error) throw error;
+    if (error) throw new Error('Nie udało się pobrać pliku. Sprawdź uprawnienia i spróbuj ponownie.');
     const url = URL.createObjectURL(file);
     const link = document.createElement('a');
     link.href = url;
@@ -368,7 +413,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     await run(async () => {
       const restore = Boolean(selectedEntry.archived);
       await data.saveEntry({ ...selectedEntry, archived: !restore });
-      setView(restore ? 'subjects' : 'archive');
+      navigation.goTo(entryReturnPath);
       notify(restore ? 'Wpis przywrócono z archiwum.' : 'Wpis przeniesiono do archiwum.');
     });
   };
@@ -406,7 +451,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = `studeo-kopia-${new Date().toISOString().slice(0, 10)}.json`;
+    link.download = `studeo-kopia-${dateKey()}.json`;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
     notify('Kopia danych została pobrana. Oryginalne pliki pobierz osobno z profilu.');
@@ -416,12 +461,13 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     if (!file) return;
     await run(async () => {
       const backup = await readStudentBackup(file);
+      const hasState = Boolean(backup.state && Object.keys(backup.state).length);
       if (backup.subjects.length || backup.entries.length) {
         const result = await data.importStudentData(backup.subjects, backup.entries);
         notify(`Przywrócono ${result.subjects} przedmiotów i ${result.entries} wpisów. Załączniki binarne nie są częścią kopii.`);
       }
-      if (backup.state) onImportCourse?.({ state: backup.state, progress: backup.state.progress });
-      if (!backup.subjects.length && !backup.entries.length && !backup.state) {
+      if (hasState) onImportCourse?.({ state: backup.state, progress: backup.state?.progress });
+      if (!backup.subjects.length && !backup.entries.length && !hasState) {
         throw new Error('Kopia nie zawiera danych do przywrócenia.');
       }
     });
@@ -429,18 +475,21 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
 
   const addPublicCourse = async (course: PublicCourse) => {
     await run(async () => {
-      const existing = data.subjects.find((subject) =>
-        subject.title === course.title ||
+      const existing = activeSubjects.find((subject) =>
         data.entries.some((entry) => entry.subject_id === subject.id && entry.payload.publicCourseSlug === course.slug)
       );
 
       const subject = existing ?? await data.saveSubject({ title: course.title });
+      const addedLessonIds = new Set(
+        data.entries
+          .filter((entry) => entry.subject_id === subject.id && entry.payload.publicCourseSlug === course.slug)
+          .map((entry) => entry.payload.publicCourseLessonId)
+          .filter((id): id is string => Boolean(id)),
+      );
 
       for (const lesson of course.content.lessons) {
-        const alreadyAdded = data.entries.some((entry) =>
-          entry.subject_id === subject.id && entry.kind === 'deck' && entry.payload.publicCourseLessonId === lesson.id
-        );
-        if (alreadyAdded) continue;
+        if (addedLessonIds.has(lesson.id)) continue;
+        addedLessonIds.add(lesson.id);
 
         await data.saveEntry({
           subject_id: subject.id,
@@ -449,11 +498,18 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
           payload: {
             publicCourseSlug: course.slug,
             publicCourseLessonId: lesson.id,
-            cards: lesson.quiz.map((question, index) => ({
-              id: question.id || `${lesson.id}-${index}`,
-              front: question.q,
-              back: question.why,
-            })),
+            cards: lesson.quiz.map((question, index) => {
+              const correct = question.answers?.length
+                ? question.answers
+                : Number.isInteger(question.answer)
+                  ? [question.answer as number]
+                  : [];
+              return {
+                id: question.id || `${lesson.id}-${index}`,
+                front: question.q,
+                back: correct.map((choice) => question.options[choice]).filter(Boolean).join('; ') || question.why,
+              };
+            }),
             sections: lesson.sections.map((section) => ({
               title: section.title,
               text: section.paragraphs.join('\n'),
@@ -466,6 +522,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
 
       await data.refresh();
       openSubject(subject.id);
+      setSubjectSection('study');
       notify('Kurs został dodany do biblioteki.');
     });
   };
@@ -476,6 +533,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
       plan={data.plan}
       view={view}
       status={message || data.status}
+      statusError={message ? messageError : Boolean(data.error)}
       onNavigate={handleNavigate}
       onRefresh={() =>
         void run(async () => {
@@ -486,7 +544,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
       onOpenProfile={onOpenProfile}
       onLogout={() => void run(onLogout)}
     >
-      {view === 'edit' && editorKind && (
+      {view === 'edit' && (editorKind ? (
         <StudentEditor
           key={`${editorKind}-${editingEntry?.id ?? editingSubject?.id ?? 'new'}`}
           kind={editorKind}
@@ -498,7 +556,13 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
           onCancel={cancelEditor}
           onSubmit={handleEditorSubmit}
         />
-      )}
+      ) : (
+        <Card className="mx-auto max-w-xl p-8 text-center space-y-4">
+          <h1 className="text-xl font-semibold">Nie wybrano wpisu do utworzenia</h1>
+          <p className="text-sm text-muted-foreground">Otwórz edytor przyciskiem w przedmiocie albo na pulpicie.</p>
+          <Button variant="outline" onClick={() => handleNavigate('home')}>Wróć do pulpitu</Button>
+        </Card>
+      ))}
 
       {view === 'home' && (
         <StudentDashboard
@@ -532,13 +596,17 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
         />
       )}
 
-      {view === 'entry' && selectedEntry && (
+      {view === 'entry' && (selectedEntry ? (
         selectedEntry.kind === 'material' ? (
           <StudentMaterialViewer
             client={client}
             entry={selectedEntry}
             onSave={saveEntryAndNotify}
-            onDownload={() => void run(() => downloadFile(selectedEntry.payload.path!, selectedEntry.payload.fileName || selectedEntry.title))}
+            onDownload={() => {
+              if (selectedEntry.payload.path) {
+                void run(() => downloadFile(selectedEntry.payload.path!, selectedEntry.payload.fileName || selectedEntry.title));
+              }
+            }}
             onBuildCourse={() => { openSubject(selectedEntry.subject_id); setAutoBuildCourse(true); }}
             onArchive={() => void archiveEntry()}
           />
@@ -550,9 +618,13 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
             subject={data.subjects.find((item) => item.id === selectedEntry.subject_id) ?? null}
             audioUrl={audioUrl}
             busy={busy}
-            onBack={() => setView(entryReturnView)}
+            onBack={() => navigation.goTo(entryReturnPath)}
             onEdit={() => beginEditor(selectedEntry.kind, selectedEntry)}
-            onDownload={() => void run(() => downloadFile(selectedEntry.payload.path!, selectedEntry.payload.fileName || selectedEntry.title))}
+            onDownload={() => {
+              if (selectedEntry.payload.path) {
+                void run(() => downloadFile(selectedEntry.payload.path!, selectedEntry.payload.fileName || selectedEntry.title));
+              }
+            }}
             onDownloadAttachment={(path, name) => void run(() => downloadFile(path, name))}
             onGenerate={() => void run(() => generateStudy(selectedEntry))}
             onGenerateAI={() => { openSubject(selectedEntry.subject_id); setAutoBuildCourse(true); }}
@@ -569,37 +641,52 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
             notify={notify}
           />
         )
-      )}
+      ) : (
+        <Card className="mx-auto max-w-xl p-8 text-center space-y-4">
+          <h1 className="text-xl font-semibold">Nie znaleziono wpisu</h1>
+          <p className="text-sm text-muted-foreground">Wpis mógł zostać usunięty lub należy do innego konta.</p>
+          <Button variant="outline" onClick={() => setView('subjects')}>Wróć do przedmiotów</Button>
+        </Card>
+      ))}
 
       {view === 'reviews' && <StudentReviewsView
         entries={activeEntries}
         subjects={activeSubjects}
-        onOpenEntry={(entry, cardId) => openEntry(entry, cardId, 'reviews')}
+        onOpenEntry={(entry, cardId) => openEntry(entry, cardId)}
         onOpenSubjects={() => handleNavigate('subjects')}
       />}
       {view === 'calendar' && <StudentCalendarView
         entries={activeEntries}
         subjects={activeSubjects}
-        onOpenEntry={(entry) => openEntry(entry, undefined, 'calendar')}
+        onOpenEntry={(entry) => openEntry(entry)}
         onOpenSubjects={() => handleNavigate('subjects')}
       />}
       {view === 'notes' && <StudentNotesView
         entries={activeEntries.filter((entry) => entry.kind === 'note' || entry.kind === 'audio')}
         subjects={activeSubjects}
-        onOpenEntry={(entry) => openEntry(entry, undefined, 'notes')}
+        onOpenEntry={(entry) => openEntry(entry)}
         onOpenSubjects={() => handleNavigate('subjects')}
         onCreateNote={() => beginEditor('note')}
         onCreateAudio={() => beginEditor('audio')}
       />}
       {view === 'archive' && <StudentArchiveView
-        entries={data.entries.filter((entry) => entry.archived)}
-        subjects={activeSubjects}
-        onOpenEntry={(entry) => openEntry(entry, undefined, 'archive')}
+        entries={data.entries.filter((entry) =>
+          entry.archived || data.subjects.some((subject) => subject.archived && subject.id === entry.subject_id))}
+        subjects={data.subjects}
+        onOpenEntry={(entry) => openEntry(entry)}
         onOpenSubjects={() => handleNavigate('subjects')}
+        onRestoreSubject={(subject) => void restoreSubject(subject)}
       />}
-      {view === 'plan' && <section className="max-w-xl space-y-5"><h1 className="text-2xl font-semibold">Plan konta</h1><p className="text-lg">{data.plan.name}</p><dl className="grid grid-cols-2 gap-3 border-y py-4 text-sm"><dt>Miejsce na pliki</dt><dd>{data.plan.limits.storage_bytes > 0 ? `${(data.plan.limits.storage_bytes / 1e9).toLocaleString('pl-PL')} GB` : 'Niedostępne'}</dd><dt>Limit na plik</dt><dd>{data.plan.limits.file_bytes > 0 ? `${Math.round(data.plan.limits.file_bytes / (1024 * 1024))} MB` : 'Niedostępny'}</dd><dt>Operacje AI dziennie</dt><dd>{data.plan.limits.ai_per_day || 'Niedostępne'}</dd></dl><Button variant="outline" onClick={onOpenProfile} type="button">Użycie i pliki</Button><div className="space-y-2 border-t pt-4"><h2 className="font-semibold">Kopia zapasowa</h2><p className="text-sm text-muted-foreground">Kopia zawiera postępy, przedmioty i wpisy. Oryginalne pliki pobierz osobno z profilu.</p><div className="flex flex-wrap gap-2"><Button variant="outline" onClick={exportBackup} type="button">Pobierz kopię</Button><Button onClick={() => backupFileRef.current?.click()} type="button">Przywróć kopię</Button><input ref={backupFileRef} type="file" accept="application/json,.json" className="sr-only" onChange={(event) => { void importBackup(event.target.files?.[0]); event.target.value = ''; }} /></div></div></section>}
+      {view === 'plan' && (
+        <StudentPlanView
+          plan={data.plan}
+          onOpenProfile={onOpenProfile}
+          onExportBackup={exportBackup}
+          onImportBackup={(file) => void importBackup(file)}
+        />
+      )}
 
-      {view === 'subject' && currentSubject && (
+      {view === 'subject' && (currentSubject ? (
         <StudentSubjectWorkspace
           client={client}
           user={user}
@@ -611,6 +698,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
           onBack={() => setView('subjects')}
           onCreateEntry={(kind) => beginEditor(kind)}
           onEditSubject={() => beginEditor('subject', null, currentSubject)}
+          onArchiveSubject={() => void archiveSubject(currentSubject)}
           onOpenEntry={openEntry}
           onUpdateTaskStatus={updateTaskStatus}
           saveEntry={data.saveEntry}
@@ -619,7 +707,13 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
           autoBuild={autoBuildCourse}
           onAutoBuildComplete={() => setAutoBuildCourse(false)}
         />
-      )}
+      ) : (
+        <Card className="mx-auto max-w-xl p-8 text-center space-y-4">
+          <h1 className="text-xl font-semibold">Nie znaleziono przedmiotu</h1>
+          <p className="text-sm text-muted-foreground">Przedmiot mógł zostać zarchiwizowany lub usunięty.</p>
+          <Button variant="outline" onClick={() => setView('subjects')}>Wróć do przedmiotów</Button>
+        </Card>
+      ))}
 
       {view === 'courses' && (
         <AvailableCoursesView

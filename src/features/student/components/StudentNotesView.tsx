@@ -1,6 +1,6 @@
 import React from 'react';
-import { AudioLines, FileText, Mic, NotebookPen, Plus } from 'lucide-react';
-import type { StudentEntry, StudentSubject } from '../../../types';
+import { AudioLines, FileText, Mic, NotebookPen } from 'lucide-react';
+import type { StudentEntry, StudentSubject } from '@/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';

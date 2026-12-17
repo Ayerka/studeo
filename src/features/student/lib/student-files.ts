@@ -1,4 +1,5 @@
 import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { MaterialPage } from '@/types';
 
@@ -59,7 +60,12 @@ export async function readMaterial(file: File, range = ''): Promise<MaterialPage
 
   const task = getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
   try {
-    const pdf = await task.promise;
+    let pdf: PDFDocumentProxy;
+    try {
+      pdf = await task.promise;
+    } catch {
+      throw new Error('Nie udało się otworzyć PDF. Sprawdź, czy plik nie jest uszkodzony lub zabezpieczony hasłem.');
+    }
     const pages: MaterialPage[] = [];
     let total = 0;
     for (const pageNumber of selectPdfPages(range, pdf.numPages)) {
@@ -104,7 +110,9 @@ export async function openOcrPdf(file: Blob) {
         canvas.width = Math.ceil(viewport.width);
         canvas.height = Math.ceil(viewport.height);
         try {
-          await page.render({ canvasContext: canvas.getContext('2d'), viewport, background: '#ffffff' }).promise;
+          const context = canvas.getContext('2d');
+          if (!context) throw new Error('Nie udało się przygotować obrazu strony.');
+          await page.render({ canvasContext: context, canvas, viewport, background: '#ffffff' }).promise;
           const image = canvas.toDataURL('image/jpeg', 0.85);
           if (image.length > 2_800_000) throw new Error('Obraz strony jest za duży do OCR.');
           return image;
@@ -116,8 +124,8 @@ export async function openOcrPdf(file: Blob) {
       },
       close: () => task.destroy(),
     };
-  } catch (error) {
+  } catch {
     await task.destroy();
-    throw error;
+    throw new Error('Nie udało się otworzyć PDF do OCR. Sprawdź, czy plik nie jest uszkodzony lub zabezpieczony hasłem.');
   }
 }
